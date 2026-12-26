@@ -9,11 +9,11 @@ It used Last.fm until December 2026, when Last.fm made its API require a Pro sub
 None of these need an API key:
 
 1. **Deezer** turns the typed name into an artist and tolerates typos.
-2. **Wikidata** maps the Deezer artist ID to a MusicBrainz ID, or matches by exact name when it lacks the Deezer ID. It also supplies genres for artists with few votes.
+2. **Wikidata** maps the Deezer artist ID to a MusicBrainz ID, or is searched by name when it lacks the Deezer ID or the artist is not on Deezer. It also supplies genres for artists with few votes.
 3. **ListenBrainz** returns the MusicBrainz community's genre votes ([CC BY-NC-SA 3.0](https://musicbrainz.org/doc/About/Data_License)).
 4. **Wikipedia** provides the genre descriptions shown on hover ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)).
 
-An artist that is missing from Deezer or Wikidata shows as "Artist not found".
+An artist that is missing from Wikidata shows as "Artist not found".
 
 ## Development
 

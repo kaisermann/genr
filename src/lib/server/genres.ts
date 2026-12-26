@@ -50,9 +50,21 @@ const ArtistRowsSchema = v.object({
 
 type ArtistRow = v.InferOutput<typeof ArtistRowsSchema>['results']['bindings'][number];
 
+const ArtistNamesSchema = v.object({
+	results: v.object({
+		bindings: v.array(v.object({ artist: SparqlValueSchema, names: SparqlValueSchema }))
+	})
+});
+
 const ArticleRowsSchema = v.object({
 	results: v.object({ bindings: v.array(v.object({ article: SparqlValueSchema })) })
 });
+
+type FoundArtist = {
+	/** What the artist is known as, the main name first. */
+	names: Array<string>;
+	rows: Array<ArtistRow>;
+};
 
 const ListenBrainzArtistsSchema = v.array(
 	v.object({
@@ -182,42 +194,82 @@ const artistQuery = (artistPattern: string) => `
 	ORDER BY DESC(?links) ?artist ?mbid
 	LIMIT 200`;
 
-const LABEL_LANGUAGES = ['en', 'pt', 'es', 'fr', 'de', 'it', 'mul'];
+const isKnownAs = (names: Array<string>, name: string) =>
+	names.some((knownName) => isSameName(knownName, name));
 
-const toTitleCase = (name: string) =>
-	name.toLocaleLowerCase().replace(/(^|\s)\p{L}/gu, (start) => start.toLocaleUpperCase());
+/** Loads the rows of the best-known artist that matches the pattern. */
+async function queryArtist(artistPattern: string, fetcher: typeof fetch) {
+	const { results } = await queryWikidata(artistQuery(artistPattern), ArtistRowsSchema, fetcher);
 
-/** Keeps the rows of the best-known artist, since several can share a name. */
-const selectFirstArtist = (rows: Array<ArtistRow>) =>
-	rows.filter((row) => row.artist.value === rows[0].artist.value);
+	return results.bindings.filter((row) => row.artist.value === results.bindings[0].artist.value);
+}
 
-/** Finds the artist by Deezer ID (P2722), or by exact name when Wikidata lacks the ID. */
-async function findWikidataRows(
-	artist: DeezerArtist,
+/**
+ * Searches Wikidata for an artist by name. Real names count before aliases,
+ * since "Boris" is also an alias of Boris Johnson, and then the best known wins.
+ *
+ * The search ignores case and punctuation and knows aliases, so "gybe" finds
+ * Godspeed You! Black Emperor. It also returns loosely related artists, so a
+ * result counts only when one of its names is the name we look for.
+ */
+async function searchWikidataArtist(
+	name: string,
 	fetcher: typeof fetch
-): Promise<Array<ArtistRow>> {
-	const byId = await queryWikidata(
-		artistQuery(`?artist wdt:P2722 "${artist.id}".`),
-		ArtistRowsSchema,
+): Promise<FoundArtist | undefined> {
+	// Without punctuation, the name cannot contain search operators or quotes.
+	const words = name.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+	if (!words) return undefined;
+
+	const { results } = await queryWikidata(
+		`SELECT ?artist ?links (GROUP_CONCAT(DISTINCT ?name; separator="\\n") AS ?names) WHERE {
+			hint:Query hint:optimizer "None".
+			SERVICE wikibase:mwapi {
+				bd:serviceParam wikibase:endpoint "www.wikidata.org"; wikibase:api "Generator".
+				bd:serviceParam wikibase:limit 20.
+				bd:serviceParam mwapi:generator "search"; mwapi:gsrlimit "20".
+				bd:serviceParam mwapi:gsrsearch "${words} haswbstatement:P434".
+				?artist wikibase:apiOutputItem mwapi:title.
+			}
+			VALUES (?kind ?rank) { (rdfs:label 1) (skos:altLabel 2) }
+			?artist wikibase:sitelinks ?links; ?kind ?name.
+			FILTER(LANG(?name) IN ("en", "mul", "pt", "es", "fr", "de", "it"))
+		}
+		GROUP BY ?artist ?links ?rank
+		ORDER BY ?rank DESC(?links)`,
+		ArtistNamesSchema,
 		fetcher
 	);
 
-	if (byId.results.bindings.length > 0) return selectFirstArtist(byId.results.bindings);
+	const candidates = results.bindings.map(({ artist, names }) => ({
+		id: artist.value,
+		names: names.value.split('\n')
+	}));
+	const match = candidates.find((candidate) => isKnownAs(candidate.names, name));
+	if (match == null) return undefined;
 
-	// Wikidata compares case too, and Deezer writes some names in capitals.
-	const spellings = [...new Set([artist.name, toTitleCase(artist.name)])];
+	return {
+		names: candidates.filter(({ id }) => id === match.id).flatMap(({ names }) => names),
+		rows: await queryArtist(`VALUES ?artist { <${match.id}> }`, fetcher)
+	};
+}
 
-	// JSON string escapes are also valid SPARQL string escapes.
-	const labels = spellings.flatMap((spelling) =>
-		LABEL_LANGUAGES.map((language) => `${JSON.stringify(spelling)}@${language}`)
-	);
-	const byName = await queryWikidata(
-		artistQuery(`VALUES ?name { ${labels.join(' ')} } ?artist rdfs:label ?name.`),
-		ArtistRowsSchema,
-		fetcher
-	);
+/**
+ * Finds the artist through Deezer, which understands typos, and then Wikidata.
+ *
+ * Wikidata is searched by name when it lacks the Deezer ID (P2722), or when the
+ * artist is not on Deezer at all.
+ */
+async function findArtist(
+	searchName: string,
+	fetcher: typeof fetch
+): Promise<FoundArtist | undefined> {
+	const deezerArtist = await findDeezerArtist(searchName, fetcher);
+	if (deezerArtist == null) return searchWikidataArtist(searchName, fetcher);
 
-	return selectFirstArtist(byName.results.bindings);
+	const rows = await queryArtist(`?artist wdt:P2722 "${deezerArtist.id}".`, fetcher);
+	if (rows.length > 0) return { names: [deezerArtist.name], rows };
+
+	return searchWikidataArtist(deezerArtist.name, fetcher);
 }
 
 /**
@@ -226,13 +278,17 @@ async function findWikidataRows(
  * MusicBrainz has one ID per alias, and Wikidata lists them all: Aphex Twin is
  * also Q-Chastic. The ID whose name matches is the one the user asked for.
  */
-async function fetchListenBrainzArtist(mbids: Array<string>, name: string, fetcher: typeof fetch) {
+async function fetchListenBrainzArtist(
+	mbids: Array<string>,
+	names: Array<string>,
+	fetcher: typeof fetch
+) {
 	const url = new URL('https://api.listenbrainz.org/1/metadata/artist/');
 	url.search = new URLSearchParams({ artist_mbids: mbids.join(','), inc: 'tag' }).toString();
 
 	const artists = await requestJson(url, ListenBrainzArtistsSchema, fetcher);
 
-	return artists.find((artist) => isSameName(artist.name, name)) ?? artists[0];
+	return artists.find((artist) => isKnownAs(names, artist.name)) ?? artists[0];
 }
 
 const createGenre = (id: string, name: string): Genre => ({
@@ -255,21 +311,17 @@ export async function getArtistGenres(
 	const name = searchName.trim();
 	if (!name) throw createBadRequestError('No name provided');
 
-	const deezerArtist = await findDeezerArtist(name, fetcher);
-	if (deezerArtist == null) throw createArtistNotFoundError();
+	const artist = await findArtist(name, fetcher);
+	if (artist == null || artist.rows.length === 0) throw createArtistNotFoundError();
 
-	const rows = await findWikidataRows(deezerArtist, fetcher);
-	if (rows.length === 0) throw createArtistNotFoundError();
-
+	const { names, rows } = artist;
 	const mbids = [...new Set(rows.map((row) => row.mbid.value))];
 	let isPartial = false;
 	// Its failures can outlast every retry. Wikidata's genres beat an error page.
-	const listenBrainzArtist = await fetchListenBrainzArtist(mbids, deezerArtist.name, fetcher).catch(
-		() => {
-			isPartial = true;
-			return undefined;
-		}
-	);
+	const listenBrainzArtist = await fetchListenBrainzArtist(mbids, names, fetcher).catch(() => {
+		isPartial = true;
+		return undefined;
+	});
 	const tags = listenBrainzArtist?.tag?.artist ?? [];
 	const genres = new Map<string, Genre>();
 
@@ -291,11 +343,10 @@ export async function getArtistGenres(
 
 	// MusicBrainz may use the original script ("ሙላቱ አስታጥቄ"), so its spelling counts
 	// only when it is the name people search for.
-	const hasFamiliarName =
-		listenBrainzArtist != null && isSameName(listenBrainzArtist.name, deezerArtist.name);
+	const hasFamiliarName = listenBrainzArtist != null && isKnownAs(names, listenBrainzArtist.name);
 
 	return {
-		name: hasFamiliarName ? listenBrainzArtist.name : deezerArtist.name,
+		name: hasFamiliarName ? listenBrainzArtist.name : names[0],
 		url: `https://musicbrainz.org/artist/${listenBrainzArtist?.artist_mbid ?? mbids[0]}`,
 		genres: [...genres.values()],
 		isPartial

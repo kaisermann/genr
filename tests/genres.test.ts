@@ -10,10 +10,16 @@ const artistRow = (genreId: string, genre: string, mbid = MBID, artist = 'first'
 	genre: { value: genre }
 });
 
+const searchRow = (artist: string, names: string) => ({
+	artist: { value: artist },
+	names: { value: names }
+});
+
 type Upstreams = {
 	deezer?: unknown;
 	wikidataById?: Array<unknown>;
-	wikidataByName?: Array<unknown>;
+	wikidataSearch?: Array<unknown>;
+	wikidataByArtist?: Array<unknown>;
 	listenBrainz?: unknown;
 };
 
@@ -30,7 +36,9 @@ function createFetcher(upstreams: Upstreams) {
 		const query = url.searchParams.get('query') ?? '';
 		queries.push(query);
 
-		const rows = query.includes('P2722') ? upstreams.wikidataById : upstreams.wikidataByName;
+		let rows = upstreams.wikidataByArtist;
+		if (query.includes('P2722')) rows = upstreams.wikidataById;
+		if (query.includes('gsrsearch')) rows = upstreams.wikidataSearch;
 
 		return Response.json({ results: { bindings: rows ?? [] } });
 	};
@@ -129,30 +137,38 @@ describe('getArtistGenres', () => {
 		});
 	});
 
-	test('matches by name when Wikidata does not have the Deezer ID', async () => {
+	test('searches Wikidata by name when it does not have the Deezer ID', async () => {
 		const { fetcher, queries } = createFetcher({
 			deezer: { data: [{ id: 4, name: 'The "Quoted" Band' }] },
-			wikidataByName: [artistRow('rock-id', 'rock music')]
+			wikidataSearch: [searchRow('band', 'The Quoted Band')],
+			wikidataByArtist: [artistRow('rock-id', 'rock music')]
 		});
 
 		const artist = await getArtistGenres('the "quoted" band', fetcher);
 
-		expect(queries[1]).toContain('"The \\"Quoted\\" Band"@en');
-		expect(artist.name).toBe('The "Quoted" Band');
+		expect(queries[1]).toContain('"The Quoted Band haswbstatement:P434"');
 		expect(artist.genres.map((genre) => genre.name)).toEqual(['rock']);
 	});
 
-	test('also tries the usual capitals when Deezer writes the name in uppercase', async () => {
-		const { fetcher, queries } = createFetcher({
-			deezer: { data: [{ id: 8, name: 'DAUGHTER' }] },
-			wikidataByName: [artistRow('folk-id', 'indie folk')]
-		});
+	test.each(['godspeed you black emperor', 'gybe'])(
+		'finds an artist that is not on Deezer as "%s"',
+		async (typed) => {
+			const { fetcher } = createFetcher({
+				deezer: { data: [{ id: 11, name: 'Black Emperor' }] },
+				wikidataSearch: [
+					searchRow('other', 'Godspeed Tribute'),
+					searchRow('band', 'Godspeed You! Black Emperor\nGY!BE')
+				],
+				wikidataByArtist: [artistRow('post-rock-id', 'post-rock')],
+				listenBrainz: [{ artist_mbid: MBID, name: 'Godspeed You! Black Emperor' }]
+			});
 
-		await getArtistGenres('daughter', fetcher);
-
-		expect(queries[1]).toContain('"DAUGHTER"@en');
-		expect(queries[1]).toContain('"Daughter"@en');
-	});
+			await expect(getArtistGenres(typed, fetcher)).resolves.toMatchObject({
+				name: 'Godspeed You! Black Emperor',
+				genres: [{ name: 'post-rock' }]
+			});
+		}
+	);
 
 	test('keeps the familiar name when MusicBrainz uses another script', async () => {
 		const { fetcher } = createFetcher({
