@@ -1,0 +1,16 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "genr",
+	"main": ".svelte-kit/cloudflare/_worker.js",
+	"compatibility_date": "2026-12-26",
+	"assets": {
+		"binding": "ASSETS",
+		"directory": ".svelte-kit/cloudflare"
+	},
+	// Stores responses as their Cache-Control headers say, in front of the Worker.
+	"cache": { "enabled": true },
+	"observability": {
+		"enabled": true,
+		"traces": { "enabled": true }
+	}
+}

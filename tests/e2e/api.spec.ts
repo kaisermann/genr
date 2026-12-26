@@ -18,7 +18,7 @@ test.describe('/api/genres', () => {
 
 		expect(response.status()).toBe(200);
 		expect(response.headers()['cache-control']).toBe(
-			'public, max-age=3600, stale-while-revalidate=86400'
+			'public, max-age=86400, stale-while-revalidate=2592000'
 		);
 		expect(body.error).toBeNull();
 		expect(body.data).toEqual(
@@ -61,7 +61,7 @@ test.describe('/api/genre', () => {
 
 		expect(response.status()).toBe(200);
 		expect(response.headers()['cache-control']).toBe(
-			'public, max-age=86400, stale-while-revalidate=604800'
+			'public, max-age=604800, stale-while-revalidate=2592000'
 		);
 		expect(body.error).toBeNull();
 		expect(body.data).toEqual(

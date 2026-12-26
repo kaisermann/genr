@@ -37,6 +37,7 @@ export default tseslint.config(
 			'.env',
 			'.env.*',
 			'.svelte-kit/**',
+			'.wrangler/**',
 			'build/**',
 			'node_modules/**',
 			'package/**',

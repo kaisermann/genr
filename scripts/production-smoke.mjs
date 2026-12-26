@@ -1,6 +1,6 @@
 import { chromium, expect } from '@playwright/test';
 
-const baseURL = process.env.GENR_PRODUCTION_URL || 'https://genr.netlify.app';
+const baseURL = process.env.GENR_PRODUCTION_URL || 'https://genr.kaisermann.me';
 
 const browser = await chromium.launch();
 const page = await browser.newPage();

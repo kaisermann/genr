@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { fetchArtistGenres } from '../src/lib/server/genres';
+import { getArtistGenres } from '../src/lib/server/genres';
 
 const MBID = '13501c7d-d181-45ba-af52-5f101d8516a0';
 
-const artistRow = (genreId: string, genre: string, mbid = MBID) => ({
+const artistRow = (genreId: string, genre: string, mbid = MBID, artist = 'first') => ({
+	artist: { value: artist },
 	mbid: { value: mbid },
 	genreId: { value: genreId },
 	genre: { value: genre }
@@ -37,7 +38,7 @@ function createFetcher(upstreams: Upstreams) {
 	return { fetcher: fetcher as typeof fetch, queries };
 }
 
-describe('fetchArtistGenres', () => {
+describe('getArtistGenres', () => {
 	test('prefers the exact name over a more popular first result', async () => {
 		const { fetcher, queries } = createFetcher({
 			deezer: {
@@ -50,7 +51,7 @@ describe('fetchArtistGenres', () => {
 			wikidataById: [artistRow('krautrock-id', 'krautrock')]
 		});
 
-		await fetchArtistGenres('can', fetcher);
+		await getArtistGenres('can', fetcher);
 
 		expect(queries).toHaveLength(1);
 		expect(queries[0]).toContain('wdt:P2722 "3"');
@@ -62,10 +63,11 @@ describe('fetchArtistGenres', () => {
 			wikidataById: [
 				artistRow('rock-id', 'rock music'),
 				artistRow('jazz-id', 'Jazz music'),
-				artistRow('other-id', 'polka', 'another-artist')
+				artistRow('other-id', 'polka', 'another-mbid', 'another-artist')
 			],
 			listenBrainz: [
 				{
+					artist_mbid: MBID,
 					name: 'Can',
 					tag: {
 						artist: [
@@ -78,11 +80,52 @@ describe('fetchArtistGenres', () => {
 			]
 		});
 
-		const artist = await fetchArtistGenres('Can', fetcher);
+		const artist = await getArtistGenres('Can', fetcher);
 
 		expect(artist.name).toBe('Can');
 		expect(artist.url).toBe(`https://musicbrainz.org/artist/${MBID}`);
 		expect(artist.genres.map((genre) => genre.name)).toEqual(['krautrock', 'rock', 'jazz']);
+	});
+
+	test('says not found instead of showing an unrelated popular artist', async () => {
+		const { fetcher } = createFetcher({
+			deezer: { data: [{ id: 6, name: 'Lana Del Rey', nb_fan: 5_888_283 }] }
+		});
+
+		await expect(getArtistGenres('sleep', fetcher)).rejects.toMatchObject({
+			message: 'Artist not found'
+		});
+	});
+
+	test.each([
+		['yo la tango', 'Yo La Tengo'],
+		['radiohed', 'Radiohead'],
+		['beatles', 'The Beatles'],
+		['kendrick', 'Kendrick Lamar'],
+		['ceu', 'Céu']
+	])('understands "%s" as %s', async (typed, name) => {
+		const { fetcher } = createFetcher({
+			deezer: { data: [{ id: 7, name }] },
+			wikidataById: [artistRow('rock-id', 'rock')]
+		});
+
+		await expect(getArtistGenres(typed, fetcher)).resolves.toMatchObject({ name });
+	});
+
+	test('uses the MusicBrainz artist with the right name when there are aliases', async () => {
+		const { fetcher } = createFetcher({
+			deezer: { data: [{ id: 580, name: 'Aphex Twin' }] },
+			wikidataById: [artistRow('idm-id', 'IDM', 'alias'), artistRow('idm-id', 'IDM', 'main')],
+			listenBrainz: [
+				{ artist_mbid: 'alias', name: 'Q-Chastic' },
+				{ artist_mbid: 'main', name: 'Aphex Twin' }
+			]
+		});
+
+		await expect(getArtistGenres('aphex twin', fetcher)).resolves.toMatchObject({
+			name: 'Aphex Twin',
+			url: 'https://musicbrainz.org/artist/main'
+		});
 	});
 
 	test('matches by name when Wikidata does not have the Deezer ID', async () => {
@@ -91,7 +134,7 @@ describe('fetchArtistGenres', () => {
 			wikidataByName: [artistRow('rock-id', 'rock music')]
 		});
 
-		const artist = await fetchArtistGenres('the "quoted" band', fetcher);
+		const artist = await getArtistGenres('the "quoted" band', fetcher);
 
 		expect(queries[1]).toContain('"The \\"Quoted\\" Band"@en');
 		expect(artist.name).toBe('The "Quoted" Band');
@@ -102,13 +145,13 @@ describe('fetchArtistGenres', () => {
 		const unknown = createFetcher({ deezer: { data: [] } });
 		const withoutGenres = createFetcher({
 			deezer: { data: [{ id: 5, name: 'Quiet' }] },
-			wikidataById: [{ mbid: { value: MBID } }]
+			wikidataById: [{ artist: { value: 'first' }, mbid: { value: MBID } }]
 		});
 
-		await expect(fetchArtistGenres('nobody', unknown.fetcher)).rejects.toMatchObject({
+		await expect(getArtistGenres('nobody', unknown.fetcher)).rejects.toMatchObject({
 			message: 'Artist not found'
 		});
-		await expect(fetchArtistGenres('quiet', withoutGenres.fetcher)).rejects.toMatchObject({
+		await expect(getArtistGenres('quiet', withoutGenres.fetcher)).rejects.toMatchObject({
 			message: 'No genres found'
 		});
 	});
@@ -117,23 +160,24 @@ describe('fetchArtistGenres', () => {
 		// Deezer answers its rate limit with HTTP 200 and an error object.
 		const { fetcher } = createFetcher({ deezer: { error: { code: 4 } } });
 
-		await expect(fetchArtistGenres('can', fetcher)).rejects.toMatchObject({
+		await expect(getArtistGenres('can', fetcher)).rejects.toMatchObject({
 			message: 'Could not contact the genre service'
 		});
 	});
 
-	test('tries once more when a service stalls', async () => {
+	test('tries again when a service stalls', async () => {
 		const { fetcher } = createFetcher({
 			deezer: { data: [{ id: 3, name: 'CAN' }] },
 			wikidataById: [artistRow('krautrock-id', 'krautrock')]
 		});
-		let calls = 0;
+		const urls: string[] = [];
 		const stallingFetcher: typeof fetch = async (...args) => {
-			calls += 1;
-			if (calls === 1) throw new DOMException('Timed out', 'TimeoutError');
+			urls.push(String(args[0]));
+			if (urls.length === 1) throw new DOMException('Timed out', 'TimeoutError');
 			return fetcher(...args);
 		};
 
-		await expect(fetchArtistGenres('can', stallingFetcher)).resolves.toMatchObject({ name: 'CAN' });
+		await expect(getArtistGenres('can', stallingFetcher)).resolves.toMatchObject({ name: 'CAN' });
+		expect(urls[1]).not.toBe(urls[0]);
 	});
 });

@@ -7,3 +7,5 @@ node_modules
 test-results/
 .env
 .env.*
+.wrangler/
+.dev.vars*

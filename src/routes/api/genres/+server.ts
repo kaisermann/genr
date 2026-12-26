@@ -12,7 +12,7 @@ import {
 import { getArtistGenres } from '$lib/server/genres';
 
 const SUCCESS_CACHE_HEADERS = {
-	'cache-control': 'public, max-age=3600, stale-while-revalidate=86400'
+	'cache-control': 'public, max-age=86400, stale-while-revalidate=2592000'
 };
 
 function errorStatus(error: ApiError) {

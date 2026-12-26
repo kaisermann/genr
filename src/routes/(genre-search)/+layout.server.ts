@@ -3,7 +3,7 @@ import { normalizeError } from '$lib/genres';
 import { getArtistGenres } from '$lib/server/genres';
 
 // Load artist data in the server if artist is defined in the URL
-export const load: LayoutServerLoad = async ({ fetch, params, url }) => {
+export const load: LayoutServerLoad = async ({ fetch, params, setHeaders, url }) => {
 	const pageUrl = url.href;
 	const origin = url.origin;
 
@@ -13,11 +13,17 @@ export const load: LayoutServerLoad = async ({ fetch, params, url }) => {
 
 	if (normalizedName) {
 		try {
+			const artistWithGenres = await getArtistGenres(normalizedName, fetch);
+
+			// Cloudflare keeps the page for a day. Browsers always check for a new
+			// one, because a deploy renames the scripts it loads.
+			setHeaders({ 'cache-control': 'public, max-age=0, s-maxage=86400' });
+
 			return {
 				origin,
 				pageUrl,
 				searchTerm: normalizedName,
-				artistWithGenres: await getArtistGenres(normalizedName, fetch),
+				artistWithGenres,
 				error: undefined
 			};
 		} catch (error) {

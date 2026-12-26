@@ -1,4 +1,4 @@
-[Genr](https://genr.netlify.app/yo+la+tengo)
+[Genr](https://genr.kaisermann.me/yo+la+tengo)
 
 Everytime that I want to know the genres of a specific artist I open Last.fm and search for the artist. I was bored and thought "why not have the most simple website to do this for me?" and here we are 😬.
 
@@ -33,26 +33,21 @@ pnpm test:e2e
 
 ## Production
 
-Netlify should build with Node 22 and pnpm 10.18.0, as configured in `netlify.toml`.
-
-Successful API responses are cacheable:
-
-- `/api/genres?artist=...`: 1 hour HTTP max-age, 1 day stale-while-revalidate.
-- `/api/genre?id=...`: 1 day HTTP max-age, 7 days stale-while-revalidate.
-
-The server also keeps a warm in-memory cache for lookups. It dedupes concurrent
-misses, does not cache failures, and can serve stale successful values while refreshing.
-Because Netlify functions are ephemeral, this cache is an optimization only; correctness
-must not depend on a warm process.
-
-After deploy, run:
+genr runs as a Cloudflare Worker, configured in `wrangler.jsonc`. To try the real Worker locally, run `pnpm preview`. To publish it, sign in with `pnpm wrangler login` or set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, then run:
 
 ```sh
+pnpm run deploy
 pnpm smoke:prod
 ```
 
-To smoke-test another deployment URL:
+Cloudflare caches successful responses in front of the Worker, following their `Cache-Control` headers. Errors are not cached.
+
+- Artist pages: 1 day at Cloudflare; browsers always check for a new version.
+- `/api/genres?artist=...`: 1 day, then up to 30 days stale while it refreshes.
+- `/api/genre?id=...`: 7 days, then up to 30 days stale while it refreshes.
+
+To smoke-test another address:
 
 ```sh
-GENR_PRODUCTION_URL=https://example.netlify.app pnpm smoke:prod
+GENR_PRODUCTION_URL=https://example.workers.dev pnpm smoke:prod
 ```

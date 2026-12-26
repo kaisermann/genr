@@ -9,25 +9,12 @@ import {
 	type Genre,
 	type GenreInfo
 } from '$lib/genres';
-import { createCache } from '$lib/server/cache';
+import { isPlausibleName, isSameName } from '$lib/server/artistName';
 
-const ARTIST_CACHE_MAX_AGE_MS = 1000 * 60 * 60 * 12;
-const GENRE_CACHE_MAX_AGE_MS = 1000 * 60 * 60 * 24 * 7;
-const STALE_WHILE_REVALIDATE_MS = 1000 * 60 * 60 * 24 * 30;
-// Wikidata usually answers within a second but stalls now and then, and a second
-// attempt is normally fast. So: give up early once, then wait longer.
-const ATTEMPT_TIMEOUTS_MS = [3000, 5000];
+// Wikidata usually answers within a second, but a few queries in 100 stall for
+// many seconds. Asking again is faster than waiting.
+const ATTEMPT_TIMEOUTS_MS = [1500, 2500, 4000];
 const USER_AGENT = 'artist-genre-lookup/1.0';
-
-const artistCache = createCache<ArtistWithGenres>({
-	maxAgeMs: ARTIST_CACHE_MAX_AGE_MS,
-	staleWhileRevalidateMs: STALE_WHILE_REVALIDATE_MS
-});
-
-const genreCache = createCache<GenreInfo>({
-	maxAgeMs: GENRE_CACHE_MAX_AGE_MS,
-	staleWhileRevalidateMs: STALE_WHILE_REVALIDATE_MS
-});
 
 const DeezerSearchSchema = v.object({
 	data: v.array(
@@ -47,6 +34,7 @@ const ArtistRowsSchema = v.object({
 	results: v.object({
 		bindings: v.array(
 			v.object({
+				artist: SparqlValueSchema,
 				mbid: SparqlValueSchema,
 				genreId: v.optional(SparqlValueSchema),
 				genre: v.optional(SparqlValueSchema)
@@ -63,6 +51,7 @@ const ArticleRowsSchema = v.object({
 
 const ListenBrainzArtistsSchema = v.array(
 	v.object({
+		artist_mbid: v.string(),
 		name: v.string(),
 		tag: v.optional(
 			v.object({
@@ -86,7 +75,10 @@ const isTimeout = (error: unknown) => error instanceof Error && error.name === '
 
 /**
  * Fetches JSON and validates it, trying again after a timeout. Any other
- * failure, or a second timeout, becomes an upstream error.
+ * failure, or a timeout on the last attempt, becomes an upstream error.
+ *
+ * Each retry has a different URL, because Wikidata makes a request wait for an
+ * identical one that is still running, so a plain retry would stall with it.
  */
 async function requestJson<Schema extends v.GenericSchema>(
 	url: string | URL,
@@ -94,8 +86,11 @@ async function requestJson<Schema extends v.GenericSchema>(
 	fetcher: typeof fetch
 ): Promise<v.InferOutput<Schema>> {
 	for (const [attempt, timeoutMs] of ATTEMPT_TIMEOUTS_MS.entries()) {
+		const attemptUrl = new URL(url);
+		if (attempt > 0) attemptUrl.searchParams.set('attempt', String(attempt + 1));
+
 		try {
-			const response = await fetcher(url, {
+			const response = await fetcher(attemptUrl, {
 				headers: { accept: 'application/json', 'user-agent': USER_AGENT },
 				signal: AbortSignal.timeout(timeoutMs)
 			});
@@ -107,7 +102,7 @@ async function requestJson<Schema extends v.GenericSchema>(
 			const isLastAttempt = attempt === ATTEMPT_TIMEOUTS_MS.length - 1;
 			if (isTimeout(error) && !isLastAttempt) continue;
 
-			console.error(`Request to ${new URL(url).hostname} failed:`, error);
+			console.error(`Request to ${attemptUrl.hostname} failed:`, error);
 			break;
 		}
 	}
@@ -126,39 +121,41 @@ function queryWikidata<Schema extends v.GenericSchema>(
 	return requestJson(url, schema, fetcher);
 }
 
-const normalizeName = (name: string) =>
-	name.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase().trim();
-
 /**
  * Turns what the user typed into an artist, tolerating typos.
  *
- * Deezer's first result is not always the exact match ("can" returns The
- * Cranberries first), so the most followed artist with that exact name wins.
+ * Deezer sorts by popularity, so "sleep" returns Lana Del Rey first and the
+ * band Sleep far down the list. The most followed artist with the typed name
+ * wins; without one, the first result counts only if it looks like a typo.
  */
 async function findDeezerArtist(
 	searchName: string,
 	fetcher: typeof fetch
 ): Promise<DeezerArtist | undefined> {
 	const url = new URL('https://api.deezer.com/search/artist');
-	url.search = new URLSearchParams({ q: searchName, limit: '10' }).toString();
+	url.search = new URLSearchParams({ q: searchName, limit: '100' }).toString();
 
 	const { data } = await requestJson(url, DeezerSearchSchema, fetcher);
-	const [mostFollowedExactMatch] = data
-		.filter((artist) => normalizeName(artist.name) === normalizeName(searchName))
+	const [mostFollowedNamesake] = data
+		.filter((artist) => isSameName(artist.name, searchName))
 		.sort((a, b) => b.nb_fan - a.nb_fan);
 
-	return mostFollowedExactMatch ?? data[0];
+	if (mostFollowedNamesake) return mostFollowedNamesake;
+
+	const [firstResult] = data;
+
+	return firstResult && isPlausibleName(searchName, firstResult.name) ? firstResult : undefined;
 }
 
 /**
- * Builds the query for an artist's MusicBrainz ID (P434) and genres (P136),
+ * Builds the query for an artist's MusicBrainz IDs (P434) and genres (P136),
  * best-known artist first.
  *
  * The optimizer hint keeps the patterns in the written order. Without it the
  * name match runs last and the query times out.
  */
 const artistQuery = (artistPattern: string) => `
-	SELECT ?mbid ?genreId ?genre WHERE {
+	SELECT ?artist ?mbid ?genreId ?genre WHERE {
 		hint:Query hint:optimizer "None".
 		${artistPattern}
 		?artist wdt:P434 ?mbid; wikibase:sitelinks ?links.
@@ -168,10 +165,14 @@ const artistQuery = (artistPattern: string) => `
 			FILTER(LANG(?genre) = "en")
 		}
 	}
-	ORDER BY DESC(?links) ?mbid
-	LIMIT 60`;
+	ORDER BY DESC(?links) ?artist ?mbid
+	LIMIT 200`;
 
 const LABEL_LANGUAGES = ['en', 'pt', 'es', 'fr', 'de', 'it', 'mul'];
+
+/** Keeps the rows of the best-known artist, since several can share a name. */
+const selectFirstArtist = (rows: Array<ArtistRow>) =>
+	rows.filter((row) => row.artist.value === rows[0].artist.value);
 
 /** Finds the artist by Deezer ID (P2722), or by exact name when Wikidata lacks the ID. */
 async function findWikidataRows(
@@ -184,7 +185,7 @@ async function findWikidataRows(
 		fetcher
 	);
 
-	if (byId.results.bindings.length > 0) return byId.results.bindings;
+	if (byId.results.bindings.length > 0) return selectFirstArtist(byId.results.bindings);
 
 	// JSON string escapes are also valid SPARQL string escapes.
 	const labels = LABEL_LANGUAGES.map((language) => `${JSON.stringify(artist.name)}@${language}`);
@@ -194,16 +195,22 @@ async function findWikidataRows(
 		fetcher
 	);
 
-	return byName.results.bindings;
+	return selectFirstArtist(byName.results.bindings);
 }
 
-async function fetchListenBrainzArtist(mbid: string, fetcher: typeof fetch) {
+/**
+ * Loads the artist from ListenBrainz.
+ *
+ * MusicBrainz has one ID per alias, and Wikidata lists them all: Aphex Twin is
+ * also Q-Chastic. The ID whose name matches is the one the user asked for.
+ */
+async function fetchListenBrainzArtist(mbids: Array<string>, name: string, fetcher: typeof fetch) {
 	const url = new URL('https://api.listenbrainz.org/1/metadata/artist/');
-	url.search = new URLSearchParams({ artist_mbids: mbid, inc: 'tag' }).toString();
+	url.search = new URLSearchParams({ artist_mbids: mbids.join(','), inc: 'tag' }).toString();
 
-	const [artist] = await requestJson(url, ListenBrainzArtistsSchema, fetcher);
+	const artists = await requestJson(url, ListenBrainzArtistsSchema, fetcher);
 
-	return artist;
+	return artists.find((artist) => isSameName(artist.name, name)) ?? artists[0];
 }
 
 const createGenre = (id: string, name: string): Genre => ({
@@ -219,18 +226,21 @@ const createGenre = (id: string, name: string): Genre => ({
  * lesser-known artists often have few or no votes. Only tags that MusicBrainz
  * recognizes as genres have an ID, which leaves out tags such as "british".
  */
-export async function fetchArtistGenres(
+export async function getArtistGenres(
 	searchName: string,
 	fetcher: typeof fetch = fetch
 ): Promise<ArtistWithGenres> {
-	const deezerArtist = await findDeezerArtist(searchName, fetcher);
+	const name = searchName.trim();
+	if (!name) throw createBadRequestError('No name provided');
+
+	const deezerArtist = await findDeezerArtist(name, fetcher);
 	if (deezerArtist == null) throw createArtistNotFoundError();
 
 	const rows = await findWikidataRows(deezerArtist, fetcher);
-	const mbid = rows[0]?.mbid.value;
-	if (mbid == null) throw createArtistNotFoundError();
+	if (rows.length === 0) throw createArtistNotFoundError();
 
-	const listenBrainzArtist = await fetchListenBrainzArtist(mbid, fetcher);
+	const mbids = [...new Set(rows.map((row) => row.mbid.value))];
+	const listenBrainzArtist = await fetchListenBrainzArtist(mbids, deezerArtist.name, fetcher);
 	const tags = listenBrainzArtist?.tag?.artist ?? [];
 	const genres = new Map<string, Genre>();
 
@@ -238,8 +248,8 @@ export async function fetchArtistGenres(
 		if (id != null && !genres.has(id)) genres.set(id, createGenre(id, tag));
 	}
 
-	for (const { mbid: rowMbid, genreId, genre } of rows) {
-		if (rowMbid.value !== mbid || genreId == null || genre == null) continue;
+	for (const { genreId, genre } of rows) {
+		if (genreId == null || genre == null) continue;
 		if (genres.has(genreId.value)) continue;
 
 		// Wikidata says "pop music" where MusicBrainz says "pop".
@@ -250,27 +260,16 @@ export async function fetchArtistGenres(
 
 	return {
 		name: listenBrainzArtist?.name ?? deezerArtist.name,
-		url: `https://musicbrainz.org/artist/${mbid}`,
+		url: `https://musicbrainz.org/artist/${listenBrainzArtist?.artist_mbid ?? mbids[0]}`,
 		genres: [...genres.values()]
 	};
 }
 
-export async function getArtistGenres(
-	searchName: string,
-	fetcher?: typeof fetch
-): Promise<ArtistWithGenres> {
-	const name = searchName.trim();
-	if (!name) throw createBadRequestError('No name provided');
-
-	const { value } = await artistCache.get(name.toLocaleLowerCase(), () =>
-		fetchArtistGenres(name, fetcher)
-	);
-
-	return value;
-}
-
 /** Loads a genre's Wikipedia introduction, given its MusicBrainz genre ID (P8052). */
-async function fetchGenreInfo(id: string, fetcher: typeof fetch = fetch): Promise<GenreInfo> {
+export async function getGenreInfo(id: string, fetcher: typeof fetch = fetch): Promise<GenreInfo> {
+	// The ID goes into a query string, so nothing but a UUID may pass.
+	if (!v.is(v.pipe(v.string(), v.uuid()), id)) throw createBadRequestError('Invalid genre');
+
 	const { results } = await queryWikidata(
 		`SELECT ?article WHERE {
 			?genre wdt:P8052 "${id}".
@@ -289,13 +288,4 @@ async function fetchGenreInfo(id: string, fetcher: typeof fetch = fetch): Promis
 	);
 
 	return { name: summary.title, summary: summary.extract };
-}
-
-export async function getGenreInfo(id: string): Promise<GenreInfo> {
-	// The ID goes into a query string, so nothing but a UUID may pass.
-	if (!v.is(v.pipe(v.string(), v.uuid()), id)) throw createBadRequestError('Invalid genre');
-
-	const { value } = await genreCache.get(id, () => fetchGenreInfo(id));
-
-	return value;
 }
