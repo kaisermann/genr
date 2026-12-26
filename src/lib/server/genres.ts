@@ -11,8 +11,9 @@ import {
 } from '$lib/genres';
 import { isPlausibleName, isSameName } from '$lib/server/artistName';
 
-// Wikidata usually answers within a second, but a few queries in 100 stall for
-// many seconds. Asking again is faster than waiting.
+// Two passing failures are common enough to try again: a few Wikidata queries in
+// 100 stall for many seconds, and from Cloudflare's network about 1 ListenBrainz
+// request in 8 fails its TLS handshake (HTTP 525).
 const ATTEMPT_TIMEOUTS_MS = [1500, 2500, 4000];
 const USER_AGENT = 'genr/1.0 (https://genr.kaisermann.me)';
 
@@ -71,11 +72,15 @@ const ListenBrainzArtistsSchema = v.array(
 
 const WikipediaSummarySchema = v.object({ title: v.string(), extract: v.string() });
 
-const isTimeout = (error: unknown) => error instanceof Error && error.name === 'TimeoutError';
+class ServerError extends Error {}
+
+const isWorthRetrying = (error: unknown) =>
+	error instanceof ServerError || (error instanceof Error && error.name === 'TimeoutError');
 
 /**
- * Fetches JSON and validates it, trying again after a timeout. Any other
- * failure, or a timeout on the last attempt, becomes an upstream error.
+ * Fetches JSON and validates it, trying again after a timeout or a
+ * server error. Any other failure, or one on the last attempt, becomes an
+ * upstream error.
  *
  * Each retry has a different URL, because Wikidata makes a request wait for an
  * identical one that is still running, so a plain retry would stall with it.
@@ -95,12 +100,13 @@ async function requestJson<Schema extends v.GenericSchema>(
 				signal: AbortSignal.timeout(timeoutMs)
 			});
 
+			if (response.status >= 500) throw new ServerError(`HTTP ${response.status}`);
 			if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
 			return v.parse(schema, await response.json());
 		} catch (error) {
 			const isLastAttempt = attempt === ATTEMPT_TIMEOUTS_MS.length - 1;
-			if (isTimeout(error) && !isLastAttempt) continue;
+			if (isWorthRetrying(error) && !isLastAttempt) continue;
 
 			console.error(`Request to ${attemptUrl.hostname} failed:`, error);
 			break;
@@ -170,6 +176,9 @@ const artistQuery = (artistPattern: string) => `
 
 const LABEL_LANGUAGES = ['en', 'pt', 'es', 'fr', 'de', 'it', 'mul'];
 
+const toTitleCase = (name: string) =>
+	name.toLocaleLowerCase().replace(/(^|\s)\p{L}/gu, (start) => start.toLocaleUpperCase());
+
 /** Keeps the rows of the best-known artist, since several can share a name. */
 const selectFirstArtist = (rows: Array<ArtistRow>) =>
 	rows.filter((row) => row.artist.value === rows[0].artist.value);
@@ -187,8 +196,13 @@ async function findWikidataRows(
 
 	if (byId.results.bindings.length > 0) return selectFirstArtist(byId.results.bindings);
 
+	// Wikidata compares case too, and Deezer writes some names in capitals.
+	const spellings = [...new Set([artist.name, toTitleCase(artist.name)])];
+
 	// JSON string escapes are also valid SPARQL string escapes.
-	const labels = LABEL_LANGUAGES.map((language) => `${JSON.stringify(artist.name)}@${language}`);
+	const labels = spellings.flatMap((spelling) =>
+		LABEL_LANGUAGES.map((language) => `${JSON.stringify(spelling)}@${language}`)
+	);
 	const byName = await queryWikidata(
 		artistQuery(`VALUES ?name { ${labels.join(' ')} } ?artist rdfs:label ?name.`),
 		ArtistRowsSchema,

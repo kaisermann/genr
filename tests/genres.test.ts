@@ -141,6 +141,18 @@ describe('getArtistGenres', () => {
 		expect(artist.genres.map((genre) => genre.name)).toEqual(['rock']);
 	});
 
+	test('also tries the usual capitals when Deezer writes the name in uppercase', async () => {
+		const { fetcher, queries } = createFetcher({
+			deezer: { data: [{ id: 8, name: 'DAUGHTER' }] },
+			wikidataByName: [artistRow('folk-id', 'indie folk')]
+		});
+
+		await getArtistGenres('daughter', fetcher);
+
+		expect(queries[1]).toContain('"DAUGHTER"@en');
+		expect(queries[1]).toContain('"Daughter"@en');
+	});
+
 	test('reports unknown artists and artists without genres differently', async () => {
 		const unknown = createFetcher({ deezer: { data: [] } });
 		const withoutGenres = createFetcher({
@@ -179,5 +191,28 @@ describe('getArtistGenres', () => {
 
 		await expect(getArtistGenres('can', stallingFetcher)).resolves.toMatchObject({ name: 'CAN' });
 		expect(urls[1]).not.toBe(urls[0]);
+	});
+
+	test('tries again after a server error but not after a refusal', async () => {
+		const { fetcher } = createFetcher({
+			deezer: { data: [{ id: 3, name: 'CAN' }] },
+			wikidataById: [artistRow('krautrock-id', 'krautrock')]
+		});
+		const failFirstWith = (status: number) => {
+			let calls = 0;
+			const failingFetcher: typeof fetch = async (...args) => {
+				calls += 1;
+				return calls === 1 ? new Response('', { status }) : fetcher(...args);
+			};
+
+			return failingFetcher;
+		};
+
+		await expect(getArtistGenres('can', failFirstWith(525))).resolves.toMatchObject({
+			name: 'CAN'
+		});
+		await expect(getArtistGenres('can', failFirstWith(429))).rejects.toMatchObject({
+			message: 'Could not contact the genre service'
+		});
 	});
 });
