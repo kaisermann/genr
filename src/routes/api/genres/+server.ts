@@ -9,11 +9,10 @@ import {
 	type ArtistWithGenres,
 	type ApiError
 } from '$lib/genres';
+import { createCacheHeaders, NO_CACHE_HEADERS } from '$lib/server/cacheHeaders';
 import { getArtistGenres } from '$lib/server/genres';
 
-const SUCCESS_CACHE_HEADERS = {
-	'cache-control': 'public, max-age=86400, stale-while-revalidate=2592000'
-};
+const SUCCESS_CACHE_HEADERS = createCacheHeaders({ browserSeconds: 60 * 60 * 24 });
 
 function errorStatus(error: ApiError) {
 	if (isArtistNotFoundError(error) || isNoGenresFoundError(error)) return 404;
@@ -33,7 +32,7 @@ export const GET: RequestHandler = async ({ url }) => {
 		const data = await getArtistGenres(artistName);
 		const body: ApiResponse<ArtistWithGenres> = { data, error: null };
 		return json(body, {
-			headers: data.isPartial ? { 'cache-control': 'no-store' } : SUCCESS_CACHE_HEADERS
+			headers: data.isPartial ? NO_CACHE_HEADERS : SUCCESS_CACHE_HEADERS
 		});
 	} catch (err) {
 		const error = normalizeError(err);

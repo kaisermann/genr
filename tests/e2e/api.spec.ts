@@ -17,9 +17,7 @@ test.describe('/api/genres', () => {
 		const body = await response.json();
 
 		expect(response.status()).toBe(200);
-		expect(response.headers()['cache-control']).toBe(
-			'public, max-age=86400, stale-while-revalidate=2592000'
-		);
+		expect(response.headers()['cache-control']).toBe('private, max-age=86400');
 		expect(body.error).toBeNull();
 		expect(body.data).toEqual(
 			expect.objectContaining({
@@ -60,9 +58,7 @@ test.describe('/api/genre', () => {
 		const body = await response.json();
 
 		expect(response.status()).toBe(200);
-		expect(response.headers()['cache-control']).toBe(
-			'public, max-age=604800, stale-while-revalidate=2592000'
-		);
+		expect(response.headers()['cache-control']).toBe('private, max-age=604800');
 		expect(body.error).toBeNull();
 		expect(body.data).toEqual(
 			expect.objectContaining({

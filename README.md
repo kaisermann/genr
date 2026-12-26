@@ -40,11 +40,12 @@ pnpm run deploy
 pnpm smoke:prod
 ```
 
-Cloudflare caches successful responses in front of the Worker, following their `Cache-Control` headers. Errors are not cached.
+Cloudflare caches successful responses in front of the Worker, and each deploy starts with an empty cache. Errors are not cached. The headers come from `src/lib/server/cacheHeaders.ts`, which explains why `cache-control` must stay private.
 
-- Artist pages: 1 day at Cloudflare; browsers always check for a new version.
-- `/api/genres?artist=...`: 1 day, then up to 30 days stale while it refreshes.
-- `/api/genre?id=...`: 7 days, then up to 30 days stale while it refreshes.
+- Artist pages and `/api/genres?artist=...`: 1 day.
+- `/api/genre?id=...`: 7 days.
+
+After that, Cloudflare may serve the old answer for up to 30 days while it refreshes.
 
 To smoke-test another address:
 

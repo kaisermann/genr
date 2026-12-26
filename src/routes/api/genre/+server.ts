@@ -9,11 +9,14 @@ import {
 	type ApiResponse,
 	type GenreInfo
 } from '$lib/genres';
+import { createCacheHeaders } from '$lib/server/cacheHeaders';
 import { getGenreInfo } from '$lib/server/genres';
 
-const SUCCESS_CACHE_HEADERS = {
-	'cache-control': 'public, max-age=604800, stale-while-revalidate=2592000'
-};
+const WEEK_IN_SECONDS = 60 * 60 * 24 * 7;
+const SUCCESS_CACHE_HEADERS = createCacheHeaders({
+	cloudflareSeconds: WEEK_IN_SECONDS,
+	browserSeconds: WEEK_IN_SECONDS
+});
 
 function errorStatus(error: ApiError) {
 	if (isBadRequestError(error)) return 400;
