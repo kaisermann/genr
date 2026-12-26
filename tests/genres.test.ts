@@ -438,6 +438,70 @@ describe('getArtistGenres', () => {
 	});
 });
 
+describe('genre tags in another spelling', () => {
+	const tagRow = (tag: string, genreId: string, genre: string) => ({
+		tag: { value: tag },
+		genreId: { value: genreId },
+		genre: { value: genre }
+	});
+	const tagged = (...artist: Array<{ tag: string; count: number; genre_mbid?: string }>) => ({
+		deezer: { data: [{ id: 103605302, name: 'Mareux' }] },
+		wikidataById: [{ artist: { value: 'first' }, mbid: { value: MBID } }],
+		listenBrainz: [{ artist_mbid: MBID, name: 'Mareux', tag: { artist } }]
+	});
+
+	// MusicBrainz calls the genre "dark wave", so it gives the tag "darkwave" no ID.
+	test('still count when the artist has no other genre, most voted first', async () => {
+		const { fetcher, queries } = createFetcher({
+			...tagged(
+				{ tag: 'synthpop', count: 1 },
+				{ tag: 'american', count: 9 },
+				{ tag: 'Darkwave', count: 2 }
+			),
+			wikidataGenresByTag: [
+				tagRow('synthpop', 'synth-id', 'synth-pop'),
+				tagRow('darkwave', 'dark-id', 'dark wave music')
+			]
+		});
+
+		const { genres } = await getArtistGenres('mareux', fetcher);
+
+		expect(queries[1]).toContain('{ "american"@en "darkwave"@en "synthpop"@en }');
+		expect(genres).toEqual([
+			{ id: 'dark-id', name: 'dark wave', url: 'https://musicbrainz.org/genre/dark-id' },
+			{ id: 'synth-id', name: 'synth-pop', url: 'https://musicbrainz.org/genre/synth-id' }
+		]);
+	});
+
+	test('cost no extra request when the artist has a genre', async () => {
+		const { fetcher, queries } = createFetcher(
+			tagged({ tag: 'rock', count: 1, genre_mbid: 'rock-id' }, { tag: 'darkwave', count: 2 })
+		);
+
+		await getArtistGenres('mareux', fetcher);
+
+		expect(queries).toHaveLength(1);
+	});
+
+	test('cannot change the query', async () => {
+		const { fetcher, queries } = createFetcher(tagged({ tag: 'a"b\\c', count: 1 }));
+
+		await expect(getArtistGenres('mareux', fetcher)).rejects.toMatchObject({
+			message: 'No genres found'
+		});
+		expect(queries[1]).toContain('{ "a\\"b\\\\c"@en }');
+	});
+
+	test('are not looked up when there are none', async () => {
+		const { fetcher, queries } = createFetcher(tagged());
+
+		await expect(getArtistGenres('mareux', fetcher)).rejects.toMatchObject({
+			message: 'No genres found'
+		});
+		expect(queries).toHaveLength(1);
+	});
+});
+
 describe('Wikidata queries', () => {
 	/** Collects one query of each kind the app sends. */
 	async function collectQueries() {

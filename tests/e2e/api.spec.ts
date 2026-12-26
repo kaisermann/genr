@@ -37,6 +37,14 @@ test.describe('/api/genres', () => {
 		expect(body.data.name).toBe('Godspeed You! Black Emperor');
 	});
 
+	test('finds genres that are tagged in another spelling', async ({ request }) => {
+		const response = await request.get('/api/genres?artist=mareux');
+		const body = await response.json();
+
+		expect(response.status()).toBe(200);
+		expect(body.data.genres.map((genre: { name: string }) => genre.name)).toContain('dark wave');
+	});
+
 	test('returns 404 for an unknown artist', async ({ request }) => {
 		const response = await request.get('/api/genres?artist=zzzxxy-not-an-artist');
 		const body = await response.json();

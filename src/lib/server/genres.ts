@@ -56,6 +56,14 @@ const ArtistNamesSchema = v.object({
 	})
 });
 
+const GenreRowsSchema = v.object({
+	results: v.object({
+		bindings: v.array(
+			v.object({ tag: SparqlValueSchema, genreId: SparqlValueSchema, genre: SparqlValueSchema })
+		)
+	})
+});
+
 const ArticleRowsSchema = v.object({
 	results: v.object({ bindings: v.array(v.object({ article: SparqlValueSchema })) })
 });
@@ -297,12 +305,45 @@ const createGenre = (id: string, name: string): Genre => ({
 	url: `https://musicbrainz.org/genre/${id}`
 });
 
+/** Wikidata says "pop music" where MusicBrainz says "pop". */
+const createWikidataGenre = (id: string, label: string) =>
+	createGenre(id, label.replace(/ music$/i, ''));
+
+/**
+ * Finds the genres that tags mean when they use another spelling, such as
+ * "darkwave" for "dark wave", in the order of the tags. Wikidata knows the
+ * spellings; tags that are not genres, such as "british", match nothing.
+ */
+async function findGenresByTag(tags: Array<string>, fetcher: typeof fetch): Promise<Array<Genre>> {
+	if (tags.length === 0) return [];
+
+	// Anyone can write a tag. JSON and SPARQL escape text the same way.
+	const values = tags.map((tag) => `${JSON.stringify(tag.toLocaleLowerCase())}@en`).join(' ');
+	const { results } = await queryWikidata(
+		`SELECT ?tag ?genreId ?genre WHERE {
+			hint:Query hint:optimizer "None".
+			VALUES ?tag { ${values} }
+			?item rdfs:label|skos:altLabel ?tag; wdt:P8052 ?genreId; rdfs:label ?genre.
+			FILTER(LANG(?genre) = "en")
+		}`,
+		GenreRowsSchema,
+		fetcher
+	);
+
+	return tags.flatMap((tag) =>
+		results.bindings
+			.filter((row) => row.tag.value === tag.toLocaleLowerCase())
+			.map((row) => createWikidataGenre(row.genreId.value, row.genre.value))
+	);
+}
+
 /**
  * Looks up an artist's genres.
  *
  * ListenBrainz genres come first, most voted first. Wikidata's follow, because
  * lesser-known artists often have few or no votes. Only tags that MusicBrainz
- * recognizes as genres have an ID, which leaves out tags such as "british".
+ * recognizes as genres have an ID, which leaves out tags such as "british". When
+ * that leaves nothing, the other tags may still be genres in another spelling.
  */
 export async function getArtistGenres(
 	searchName: string,
@@ -322,10 +363,10 @@ export async function getArtistGenres(
 		isPartial = true;
 		return undefined;
 	});
-	const tags = listenBrainzArtist?.tag?.artist ?? [];
+	const tags = (listenBrainzArtist?.tag?.artist ?? []).toSorted((a, b) => b.count - a.count);
 	const genres = new Map<string, Genre>();
 
-	for (const { tag, genre_mbid: id } of tags.toSorted((a, b) => b.count - a.count)) {
+	for (const { tag, genre_mbid: id } of tags) {
 		if (id != null && !genres.has(id)) genres.set(id, createGenre(id, tag));
 	}
 
@@ -333,8 +374,13 @@ export async function getArtistGenres(
 		if (genreId == null || genre == null) continue;
 		if (genres.has(genreId.value)) continue;
 
-		// Wikidata says "pop music" where MusicBrainz says "pop".
-		genres.set(genreId.value, createGenre(genreId.value, genre.value.replace(/ music$/i, '')));
+		genres.set(genreId.value, createWikidataGenre(genreId.value, genre.value));
+	}
+
+	if (genres.size === 0) {
+		const tagNames = tags.map(({ tag }) => tag);
+
+		for (const genre of await findGenresByTag(tagNames, fetcher)) genres.set(genre.id, genre);
 	}
 
 	if (genres.size === 0) {

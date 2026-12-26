@@ -17,6 +17,7 @@ type Upstreams = {
 	wikidataById?: Array<unknown>;
 	wikidataSearch?: Array<unknown>;
 	wikidataByArtist?: Array<unknown>;
+	wikidataGenresByTag?: Array<unknown>;
 	wikidataArticles?: Array<unknown>;
 	listenBrainz?: unknown;
 	wikipedia?: unknown;
@@ -43,6 +44,7 @@ export function createFetcher(upstreams: Upstreams) {
 		if (query.includes('P2722')) rows = upstreams.wikidataById;
 		if (query.includes('gsrsearch')) rows = upstreams.wikidataSearch;
 
+		if (query.includes('VALUES ?tag')) rows = upstreams.wikidataGenresByTag;
 		if (query.includes('schema:about')) rows = upstreams.wikidataArticles;
 
 		return Response.json({ results: { bindings: rows ?? [] } });
