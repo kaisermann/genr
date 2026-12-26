@@ -3,6 +3,9 @@
 	"name": "genr",
 	"main": ".svelte-kit/cloudflare/_worker.js",
 	"compatibility_date": "2026-12-26",
+	// A route on the existing proxied DNS record: the Worker answers every request,
+	// so whatever server the record points to is never asked.
+	"routes": [{ "pattern": "genr.kaisermann.me/*", "zone_name": "kaisermann.me" }],
 	"assets": {
 		"binding": "ASSETS",
 		"directory": ".svelte-kit/cloudflare"
