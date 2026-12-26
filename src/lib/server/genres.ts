@@ -14,7 +14,7 @@ import { isPlausibleName, isSameName } from '$lib/server/artistName';
 // Wikidata usually answers within a second, but a few queries in 100 stall for
 // many seconds. Asking again is faster than waiting.
 const ATTEMPT_TIMEOUTS_MS = [1500, 2500, 4000];
-const USER_AGENT = 'artist-genre-lookup/1.0';
+const USER_AGENT = 'genr/1.0 (https://genr.kaisermann.me)';
 
 const DeezerSearchSchema = v.object({
 	data: v.array(
