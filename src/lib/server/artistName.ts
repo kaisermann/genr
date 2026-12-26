@@ -1,6 +1,7 @@
 /**
- * Reduces a name to what matters when comparing: no accents, case, punctuation
- * or leading "the". Names made only of punctuation, such as "!!!", keep it.
+ * Reduces a name to what matters when comparing: no accents, case, spaces,
+ * punctuation or leading "the". Without spaces, "n w a" equals "N.W.A". Names
+ * made only of punctuation, such as "!!!", keep it.
  */
 function normalizeName(name: string) {
 	const simplified = name
@@ -10,7 +11,7 @@ function normalizeName(name: string) {
 		.trim()
 		.replace(/^the\s+/, '');
 
-	return simplified.replace(/[^\p{L}\p{N}\s]/gu, '').trim() || simplified;
+	return simplified.replace(/[^\p{L}\p{N}]/gu, '') || simplified;
 }
 
 export const isSameName = (a: string, b: string) => normalizeName(a) === normalizeName(b);

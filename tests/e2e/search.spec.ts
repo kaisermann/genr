@@ -36,3 +36,16 @@ test('loads an artist route and searches a new artist', async ({ page }) => {
 	expect(consoleErrors).toEqual([]);
 	expect(routerWarnings).toEqual([]);
 });
+
+for (const name of ['N.W.A', 'P!nk', '!!!']) {
+	test(`reloading the page of ${name} shows the same artist`, async ({ page }) => {
+		await page.goto('/');
+		await expect(page.locator('[data-app-ready="true"]')).toBeVisible();
+		await page.getByRole('textbox', { name: 'Artist Name' }).fill(name);
+		await expect(page).toHaveTitle(`G e n r | ${name}`);
+
+		await page.reload();
+
+		await expect(page).toHaveTitle(`G e n r | ${name}`);
+	});
+}

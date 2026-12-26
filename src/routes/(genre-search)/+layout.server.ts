@@ -1,4 +1,5 @@
 import type { LayoutServerLoad } from './$types';
+import { readArtistSlug } from '$lib/artistSlug';
 import { normalizeError } from '$lib/genres';
 import { createCacheHeaders, NO_CACHE_HEADERS } from '$lib/server/cacheHeaders';
 import { getArtistGenres } from '$lib/server/genres';
@@ -10,18 +11,18 @@ export const load: LayoutServerLoad = async ({ fetch, params, setHeaders, url })
 
 	if (params.artistName === 'favicon.ico') return;
 
-	const normalizedName = params.artistName?.replace(/[^\p{L}\p{M}\p{N}_]/gu, ' ') || '';
+	const searchTerm = readArtistSlug(params.artistName ?? '');
 
-	if (normalizedName) {
+	if (searchTerm) {
 		try {
-			const artistWithGenres = await getArtistGenres(normalizedName, fetch);
+			const artistWithGenres = await getArtistGenres(searchTerm, fetch);
 
 			setHeaders(artistWithGenres.isPartial ? NO_CACHE_HEADERS : createCacheHeaders());
 
 			return {
 				origin,
 				pageUrl,
-				searchTerm: normalizedName,
+				searchTerm,
 				artistWithGenres,
 				error: undefined
 			};
@@ -29,7 +30,7 @@ export const load: LayoutServerLoad = async ({ fetch, params, setHeaders, url })
 			return {
 				origin,
 				pageUrl,
-				searchTerm: normalizedName,
+				searchTerm,
 				artistWithGenres: undefined,
 				error: normalizeError(error)
 			};

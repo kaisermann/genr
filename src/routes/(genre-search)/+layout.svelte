@@ -5,6 +5,7 @@
 	import type { Snippet } from 'svelte';
 	import { afterNavigate, replaceState } from '$app/navigation';
 	import { onMount } from 'svelte';
+	import { createArtistSlug } from '$lib/artistSlug';
 	import { getCachedGenres, setCachedGenres } from '$lib/cache';
 	import type { SearchState } from '$lib/searchState';
 
@@ -22,9 +23,7 @@
 
 	let canonicalName = $derived(searchTerm.length > 0 ? searchResult?.name : '');
 
-	let slug = $derived(
-		(canonicalName || searchTerm.trim()).toLocaleLowerCase().replace(/[^\p{L}\p{M}\p{N}_]+/gu, '+')
-	);
+	let slug = $derived(createArtistSlug(canonicalName || searchTerm));
 
 	let pageTitle = $derived(['G e n r', searchResult?.name].filter(Boolean).join(' | '));
 	let pageDescription = $derived(
