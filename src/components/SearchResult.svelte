@@ -14,6 +14,9 @@
 		error?: ApiError;
 		state?: SearchState;
 	} = $props();
+
+	let genres = $derived(artist?.genres.slice(0, 8) ?? []);
+	let longestName = $derived(Math.max(...genres.map((genre) => genre.name.length)));
 </script>
 
 <div class="result">
@@ -32,8 +35,8 @@
 				</a>
 			</div>
 
-			<ul class="genres">
-				{#each artist.genres.slice(0, 8) as genre (genre.id)}
+			<ul class="genres" style="--longest-name: {longestName}">
+				{#each genres as genre (genre.id)}
 					<li class="genre">
 						<Genre {genre} />
 					</li>
@@ -69,5 +72,47 @@
 	.error {
 		font-size: clamp(2rem, 3.5vw + 4.5vh, 10rem);
 		color: red;
+	}
+
+	/* On a phone, the result fills the screen: the genres share the height as bars. */
+	@media (max-width: 48rem) {
+		.result {
+			display: flex;
+			flex: 1;
+			flex-direction: column;
+		}
+
+		.name {
+			display: inline-block;
+			padding-block: 0.625rem;
+			font-size: 1.25rem;
+		}
+
+		.genres {
+			/* A letter is about half an em wide on average; 3.5rem is the space beside the text. */
+			--genre-size: clamp(1.75rem, (100vw - 3.5rem) / (var(--longest-name) * 0.52), 6rem);
+
+			flex: 1;
+			flex-direction: column;
+			flex-wrap: nowrap;
+			gap: 0.375rem;
+			margin-top: 0.25rem;
+		}
+
+		.genre {
+			display: flex;
+			flex: 1 0 auto;
+		}
+
+		.loading,
+		.error {
+			font-size: 15vw;
+			line-height: 1.05;
+			overflow-wrap: anywhere;
+		}
+
+		.error {
+			font-size: 19vw;
+		}
 	}
 </style>

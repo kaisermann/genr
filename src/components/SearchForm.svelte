@@ -40,7 +40,11 @@
 		const controller = new AbortController();
 		activeSearchController = controller;
 
-		const searchParams = new URLSearchParams({ artist: searchTerm });
+		const searchParams = new URLSearchParams({
+			artist: searchTerm,
+			// Keeps the browser from reusing an answer that an older version received.
+			version: import.meta.env.VITE_APP_VERSION
+		});
 
 		const searchPromise: Promise<ApiResponse<ArtistWithGenres> | undefined> = window
 			.fetch(`/api/genres?${searchParams}`, {
@@ -143,15 +147,29 @@
 		activeSearchController?.abort();
 		handleSearch(possibleName);
 	}
+
+	/** The search already runs while typing, so submitting only hides the phone's keyboard. */
+	function handleSubmit(e: SubmitEvent) {
+		e.preventDefault();
+		if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+	}
 </script>
 
-<form method="post" onsubmit={(e) => e.preventDefault()}>
+<form
+	method="post"
+	class:empty={term.length === 0}
+	style="--letters: {term.length}"
+	onsubmit={handleSubmit}
+>
 	<input
 		name="artistName"
 		type="text"
 		placeholder="Artist name..."
 		aria-label="Artist Name"
 		autocomplete="off"
+		autocapitalize="words"
+		spellcheck="false"
+		enterkeyhint="search"
 		bind:value={term}
 		oninput={handleInputChange}
 	/>
@@ -166,5 +184,36 @@
 		border-bottom: 2px solid;
 		padding-left: 1rem;
 		padding-right: 1rem;
+	}
+
+	@media (max-width: 48rem) {
+		/* Without an artist, the search field is the whole screen until it is tapped. */
+		form {
+			display: flex;
+			flex: 0 0 5rem;
+			transition: flex-grow 0.25s ease-out;
+		}
+
+		form.empty:not(:focus-within) {
+			flex-grow: 1;
+		}
+
+		input {
+			height: 100%;
+			/* Long names shrink instead of being cut off. */
+			font-size: clamp(1.25rem, (100vw - 2rem) / (max(var(--letters), 1) * 0.55), 13vw);
+			border-radius: 0;
+		}
+
+		input:focus {
+			outline: none;
+			border-bottom-width: 0.375rem;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		form {
+			transition: none;
+		}
 	}
 </style>

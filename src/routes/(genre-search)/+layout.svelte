@@ -80,7 +80,7 @@
 		bind:result={searchResult}
 	/>
 
-	<div class="content">
+	<div class="content" class:empty={searchTerm.length === 0}>
 		<SearchResult term={searchTerm} artist={searchResult} error={searchError} state={searchState} />
 		{@render children?.()}
 	</div>
@@ -90,10 +90,30 @@
 	.container {
 		font-family: arial;
 		line-height: 1.4;
-		min-height: 100vh;
 	}
 
 	.content {
 		padding: 2rem 1rem;
+	}
+
+	@media (max-width: 48rem) {
+		.container {
+			display: flex;
+			flex-direction: column;
+			min-height: 100dvh;
+		}
+
+		.content {
+			display: flex;
+			flex: 1;
+			flex-direction: column;
+			padding: 0.75rem 1rem 1rem;
+		}
+
+		/* The empty search field needs the room. */
+		.content.empty {
+			flex: 0;
+			padding: 0;
+		}
 	}
 </style>
