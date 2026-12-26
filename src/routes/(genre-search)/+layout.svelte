@@ -22,7 +22,9 @@
 
 	let canonicalName = $derived(searchTerm.length > 0 ? searchResult?.name : '');
 
-	let slug = $derived((canonicalName || searchTerm.trim()).toLocaleLowerCase().replace(/\W+/g, '+'));
+	let slug = $derived(
+		(canonicalName || searchTerm.trim()).toLocaleLowerCase().replace(/[^\p{L}\p{M}\p{N}_]+/gu, '+')
+	);
 
 	let pageTitle = $derived(['G e n r', searchResult?.name].filter(Boolean).join(' | '));
 	let pageDescription = $derived(
@@ -31,7 +33,7 @@
 					.slice(0, 5)
 					.map((genre) => genre.name)
 					.join(', ')}.`
-			: 'Quickly find the main Last.fm genres for any artist.'
+			: 'Quickly find the main genres for any artist.'
 	);
 	let pageUrl = $derived(data.origin ? `${data.origin}/${slug}` : data.pageUrl);
 

@@ -1,4 +1,4 @@
-import type { LastFmArtistWithGenres } from './lastFm';
+import type { ArtistWithGenres } from './genres';
 import { getFromLocalStorage } from './localStorage';
 
 const APP_VERSION = import.meta.env.VITE_APP_VERSION;
@@ -10,7 +10,7 @@ export const getCachedAliases = () => {
 	return getFromLocalStorage(`${APP_VERSION}_cached_aliases`) || {};
 };
 
-export const setCachedGenres = (cachedGenres: Record<string, LastFmArtistWithGenres>) => {
+export const setCachedGenres = (cachedGenres: Record<string, ArtistWithGenres>) => {
 	localStorage.setItem(`${APP_VERSION}_cached_artists`, JSON.stringify(cachedGenres));
 };
 

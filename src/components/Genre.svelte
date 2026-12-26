@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { type ApiResponse, type LastFmGenreInfo, type LastFmTag } from '$lib/lastFm';
+	import { type ApiResponse, type Genre, type GenreInfo } from '$lib/genres';
 
-	let { tag }: { tag: LastFmTag } = $props();
+	let { genre }: { genre: Genre } = $props();
 
 	let summary = $state<string | undefined>();
 	let summaryPromise = $state<Promise<void> | undefined>();
@@ -11,14 +11,12 @@
 	const supportsHover = typeof window !== 'undefined' && window.matchMedia('(hover:hover)').matches;
 
 	function loadSummary() {
-		const searchParams = new URLSearchParams({ tag: tag.name });
+		const searchParams = new URLSearchParams({ id: genre.id });
 
 		summaryPromise = window
 			.fetch(`/api/genre?${searchParams}`)
 			.then(async (response) => {
-				const json = (await response
-					.json()
-					.catch(() => null)) as ApiResponse<LastFmGenreInfo> | null;
+				const json = (await response.json().catch(() => null)) as ApiResponse<GenreInfo> | null;
 
 				if (json?.data) {
 					summary = json.data.summary;
@@ -46,11 +44,7 @@
 		// 80 just in case
 		if (firstPeriod === -1) return `${summary.slice(0, 80)}...`;
 
-		const trimmedSummary = summary
-			.replace(/<a href="http:\/\/www.last.fm.*?">Read more on Last\.fm<\/a>\./gi, '')
-			.slice(0, firstPeriod + 1);
-
-		return `${trimmedSummary.trim()}`;
+		return summary.slice(0, firstPeriod + 1).trim();
 	});
 </script>
 
@@ -66,13 +60,13 @@
 	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 	<a
 		class="badge"
-		href={tag.url}
+		href={genre.url}
 		target="_blank"
 		rel="noreferrer"
 		onmouseover={handleInteraction}
 		onfocus={handleInteraction}
 	>
-		{tag.name}
+		{genre.name}
 	</a>
 
 	{#if renderedSummary != null && renderedSummary.length > 0}

@@ -4,25 +4,27 @@ const ERROR_CODE_GENRE_NOT_FOUND = 72672;
 const ERROR_CODE_UPSTREAM_FAILURE = 72673;
 const ERROR_CODE_BAD_REQUEST = 10002;
 
-export type LastFmErrorObject = {
+export type ApiError = {
 	code: number;
 	message: string;
 };
 
-export type LastFmTag = {
+export type Genre = {
+	/** MusicBrainz genre ID. */
+	id: string;
 	name: string;
 	url: string;
 };
 
-export type LastFmGenreInfo = {
+export type GenreInfo = {
 	name: string;
 	summary: string;
 };
 
-export type LastFmArtistWithGenres = {
+export type ArtistWithGenres = {
 	name: string;
 	url: string;
-	genres: Array<LastFmTag>;
+	genres: Array<Genre>;
 };
 
 export type ApiSuccess<T> = {
@@ -32,7 +34,7 @@ export type ApiSuccess<T> = {
 
 export type ApiFailure = {
 	data: null;
-	error: LastFmErrorObject;
+	error: ApiError;
 };
 
 export type ApiResponse<T> = ApiSuccess<T> | ApiFailure;
@@ -54,10 +56,10 @@ export function createGenresNotFoundError() {
 }
 
 export function createUpstreamFailureError() {
-	return { code: ERROR_CODE_UPSTREAM_FAILURE, message: 'Could not contact Last.fm' };
+	return { code: ERROR_CODE_UPSTREAM_FAILURE, message: 'Could not contact the genre service' };
 }
 
-export function normalizeLastFmError(error: unknown): LastFmErrorObject {
+export function normalizeError(error: unknown): ApiError {
 	if (typeof error === 'object' && error != null && 'code' in error && 'message' in error) {
 		const { code, message } = error;
 
@@ -69,20 +71,26 @@ export function normalizeLastFmError(error: unknown): LastFmErrorObject {
 	return createUpstreamFailureError();
 }
 
-export const isArtistNotFoundError = (error: unknown): error is LastFmErrorObject => {
+export const isArtistNotFoundError = (error: unknown): error is ApiError => {
 	if (typeof error !== 'object' || error == null) return false;
 
 	return 'code' in error && error.code === ERROR_CODE_ARTIST_NOT_FOUND;
 };
 
-export const isNoGenresFoundError = (error: unknown): error is LastFmErrorObject => {
+export const isNoGenresFoundError = (error: unknown): error is ApiError => {
 	if (typeof error !== 'object' || error == null) return false;
 
 	return 'code' in error && error.code === ERROR_CODE_NO_GENRES_FOUND;
 };
 
-export const isGenreNotFoundError = (error: unknown): error is LastFmErrorObject => {
+export const isGenreNotFoundError = (error: unknown): error is ApiError => {
 	if (typeof error !== 'object' || error == null) return false;
 
 	return 'code' in error && error.code === ERROR_CODE_GENRE_NOT_FOUND;
+};
+
+export const isBadRequestError = (error: unknown): error is ApiError => {
+	if (typeof error !== 'object' || error == null) return false;
+
+	return 'code' in error && error.code === ERROR_CODE_BAD_REQUEST;
 };

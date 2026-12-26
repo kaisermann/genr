@@ -4,16 +4,16 @@
 	import {
 		createUpstreamFailureError,
 		type ApiResponse,
-		type LastFmArtistWithGenres,
-		type LastFmErrorObject
-	} from '$lib/lastFm';
+		type ArtistWithGenres,
+		type ApiError
+	} from '$lib/genres';
 	import type { SearchState } from '$lib/searchState';
 
-	export type SearchPromise = Promise<LastFmArtistWithGenres>;
+	export type SearchPromise = Promise<ArtistWithGenres>;
 	type Props = {
 		term?: string;
-		result?: LastFmArtistWithGenres;
-		error?: LastFmErrorObject;
+		result?: ArtistWithGenres;
+		error?: ApiError;
 		state?: SearchState;
 		onTermChange?: (term: string) => void;
 	};
@@ -22,8 +22,8 @@
 <script lang="ts">
 	let {
 		term = $bindable(''),
-		result = $bindable<LastFmArtistWithGenres | undefined>(),
-		error = $bindable<LastFmErrorObject | undefined>(),
+		result = $bindable<ArtistWithGenres | undefined>(),
+		error = $bindable<ApiError | undefined>(),
 		state: searchState = $bindable<SearchState>('idle'),
 		onTermChange = () => {}
 	}: Props = $props();
@@ -42,14 +42,14 @@
 
 		const searchParams = new URLSearchParams({ artist: searchTerm });
 
-		const searchPromise: Promise<ApiResponse<LastFmArtistWithGenres> | undefined> = window
+		const searchPromise: Promise<ApiResponse<ArtistWithGenres> | undefined> = window
 			.fetch(`/api/genres?${searchParams}`, {
 				signal: activeSearchController.signal
 			})
 			.then(async (response) => {
 				const json = (await response
 					.json()
-					.catch(() => null)) as ApiResponse<LastFmArtistWithGenres> | null;
+					.catch(() => null)) as ApiResponse<ArtistWithGenres> | null;
 
 				if (json?.error) return json;
 				if (json?.data) return json;
@@ -131,7 +131,7 @@
 		result = undefined;
 
 		if (isCached) {
-			result = cachedGenres[possibleName] as LastFmArtistWithGenres;
+			result = cachedGenres[possibleName] as ArtistWithGenres;
 			error = undefined;
 			searchState = 'fulfilled';
 			return;

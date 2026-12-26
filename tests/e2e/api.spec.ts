@@ -24,7 +24,7 @@ test.describe('/api/genres', () => {
 		expect(body.data).toEqual(
 			expect.objectContaining({
 				name: 'Radiohead',
-				url: 'https://www.last.fm/music/radiohead',
+				url: 'https://musicbrainz.org/artist/a74b1b7f-71a5-4011-9441-d0b5e4122711',
 				genres: expect.any(Array)
 			})
 		);
@@ -44,7 +44,7 @@ test.describe('/api/genres', () => {
 });
 
 test.describe('/api/genre', () => {
-	test('returns 400 when tag is missing', async ({ request }) => {
+	test('returns 400 when the genre ID is missing', async ({ request }) => {
 		const response = await request.get('/api/genre');
 		const body = await response.json();
 
@@ -56,7 +56,7 @@ test.describe('/api/genre', () => {
 	});
 
 	test('returns a typed success response for a known genre', async ({ request }) => {
-		const response = await request.get('/api/genre?tag=rock');
+		const response = await request.get('/api/genre?id=0e3fc579-2d24-4f20-9dae-736e1ec78798');
 		const body = await response.json();
 
 		expect(response.status()).toBe(200);
@@ -73,7 +73,7 @@ test.describe('/api/genre', () => {
 	});
 
 	test('returns 404 for an unknown genre', async ({ request }) => {
-		const response = await request.get('/api/genre?tag=zzzxxy-not-a-genre');
+		const response = await request.get('/api/genre?id=00000000-0000-4000-8000-000000000000');
 		const body = await response.json();
 
 		expect(response.status()).toBe(404);

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Genre from './Genre.svelte';
-	import type { LastFmArtistWithGenres, LastFmErrorObject } from '$lib/lastFm';
+	import type { ArtistWithGenres, ApiError } from '$lib/genres';
 	import type { SearchState } from '$lib/searchState';
 
 	let {
@@ -10,8 +10,8 @@
 		state = 'idle'
 	}: {
 		term: string;
-		artist?: LastFmArtistWithGenres;
-		error?: LastFmErrorObject;
+		artist?: ArtistWithGenres;
+		error?: ApiError;
 		state?: SearchState;
 	} = $props();
 </script>
@@ -33,9 +33,9 @@
 			</div>
 
 			<ul class="genres">
-				{#each artist.genres.slice(0, 8) as tag (tag.url)}
+				{#each artist.genres.slice(0, 8) as genre (genre.id)}
 					<li class="genre">
-						<Genre {tag} />
+						<Genre {genre} />
 					</li>
 				{/each}
 			</ul>

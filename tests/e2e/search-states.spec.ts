@@ -37,8 +37,14 @@ test('shows a not-found error and recovers on the next successful search', async
 			body: JSON.stringify({
 				data: {
 					name: 'Daft Punk',
-					url: 'https://www.last.fm/music/daft+punk',
-					genres: [{ name: 'electronic', url: 'https://www.last.fm/tag/electronic' }]
+					url: 'https://musicbrainz.org/artist/056e4f3e-d505-4dad-8ec1-d04f521cbb56',
+					genres: [
+						{
+							id: '89255676-1f14-4dd8-bbad-fca839d6aff4',
+							name: 'electronic',
+							url: 'https://musicbrainz.org/genre/89255676-1f14-4dd8-bbad-fca839d6aff4'
+						}
+					]
 				},
 				error: null
 			})
@@ -72,6 +78,6 @@ test('normalizes malformed API responses into an upstream error', async ({ page 
 
 	await page.getByRole('textbox', { name: 'Artist Name' }).fill('Broken Upstream');
 
-	await expect(page.getByText('Could not contact Last.fm')).toBeVisible();
+	await expect(page.getByText('Could not contact the genre service')).toBeVisible();
 	await expect(page.getByText('Something weird is going on')).toBeHidden();
 });

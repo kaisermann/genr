@@ -1,6 +1,6 @@
 import type { LayoutServerLoad } from './$types';
-import { normalizeLastFmError } from '$lib/lastFm';
-import { looseGetTopTags } from '$lib/server/lastFm';
+import { normalizeError } from '$lib/genres';
+import { getArtistGenres } from '$lib/server/genres';
 
 // Load artist data in the server if artist is defined in the URL
 export const load: LayoutServerLoad = async ({ fetch, params, url }) => {
@@ -9,7 +9,7 @@ export const load: LayoutServerLoad = async ({ fetch, params, url }) => {
 
 	if (params.artistName === 'favicon.ico') return;
 
-	const normalizedName = params.artistName?.replace(/\W/g, ' ') || '';
+	const normalizedName = params.artistName?.replace(/[^\p{L}\p{M}\p{N}_]/gu, ' ') || '';
 
 	if (normalizedName) {
 		try {
@@ -17,7 +17,7 @@ export const load: LayoutServerLoad = async ({ fetch, params, url }) => {
 				origin,
 				pageUrl,
 				searchTerm: normalizedName,
-				artistWithGenres: await looseGetTopTags({ searchName: normalizedName, fetcher: fetch }),
+				artistWithGenres: await getArtistGenres(normalizedName, fetch),
 				error: undefined
 			};
 		} catch (error) {
@@ -26,7 +26,7 @@ export const load: LayoutServerLoad = async ({ fetch, params, url }) => {
 				pageUrl,
 				searchTerm: normalizedName,
 				artistWithGenres: undefined,
-				error: normalizeLastFmError(error)
+				error: normalizeError(error)
 			};
 		}
 	}
