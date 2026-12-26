@@ -18,9 +18,9 @@ describe('the same name', () => {
 		['Sleep', 'Lana Del Rey'],
 		['Boris', 'Boris Johnson'],
 		['!!!', '???'],
-		// Only the word "the" is optional, not every name that starts with it.
+		// Only the word "the" is optional, and only at the start.
 		['Rapy', 'Therapy'],
-		['Doors', 'Into the Doors']
+		['Into Doors', 'Into the Doors']
 	])('"%s" is not %s', (a, b) => {
 		expect(isSameName(a, b)).toBe(false);
 	});
@@ -35,7 +35,8 @@ describe('a plausible name', () => {
 		['abcdef', 'abcdxy', 'exactly a third wrong'],
 		['abd', 'abcd', 'a short name with a missing letter'],
 		['abxc', 'abc', 'a short name with an extra letter'],
-		['xycdef', 'abcdef', 'a wrong start']
+		['xycdef', 'abcdef', 'a wrong start'],
+		['abxde', 'abcdef', 'a wrong and a missing letter']
 	])('"%s" can mean %s: %s', (typed, name) => {
 		expect(isPlausibleName(typed, name)).toBe(true);
 	});

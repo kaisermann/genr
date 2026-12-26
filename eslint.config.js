@@ -36,6 +36,7 @@ export default tseslint.config(
 			'.DS_Store',
 			'.env',
 			'.env.*',
+			'.stryker-tmp/**',
 			'.svelte-kit/**',
 			'.wrangler/**',
 			'build/**',

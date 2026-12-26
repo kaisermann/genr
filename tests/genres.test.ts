@@ -316,6 +316,18 @@ describe('getArtistGenres', () => {
 		expect(queries).toHaveLength(1);
 	});
 
+	test('says not found when the matching Wikidata artist has no details', async () => {
+		const { fetcher } = createFetcher({
+			deezer: { data: [] },
+			wikidataSearch: [searchRow('band', 'Boris')],
+			wikidataByArtist: []
+		});
+
+		await expect(getArtistGenres('boris', fetcher)).rejects.toMatchObject({
+			message: 'Artist not found'
+		});
+	});
+
 	test('takes the first Wikidata match and only its names', async () => {
 		const { fetcher, queries } = createFetcher({
 			deezer: { data: [] },
@@ -343,7 +355,7 @@ describe('getArtistGenres', () => {
 			wikidataById: [
 				{ ...artistRow('no-name-id', ''), genre: undefined },
 				{ ...artistRow('', 'no id'), genreId: undefined },
-				artistRow('music-id', 'Music Hall')
+				artistRow('revival-id', 'Folk Music Revival')
 			]
 		});
 
@@ -351,9 +363,9 @@ describe('getArtistGenres', () => {
 
 		expect(genres).toEqual([
 			{
-				id: 'music-id',
-				name: 'music hall',
-				url: 'https://musicbrainz.org/genre/music-id'
+				id: 'revival-id',
+				name: 'folk music revival',
+				url: 'https://musicbrainz.org/genre/revival-id'
 			}
 		]);
 	});

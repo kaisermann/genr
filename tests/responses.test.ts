@@ -78,15 +78,30 @@ describe('/api/genres', () => {
 		});
 	});
 
+	test('does not keep a partial answer', async () => {
+		const response = await request('/api/genres?artist=can', getGenres, canWithoutListenBrainz);
+
+		expect(response).toMatchObject({
+			status: 200,
+			body: { data: { isPartial: true }, error: null },
+			cacheControl: 'no-store',
+			cloudflare: null
+		});
+	});
+
 	test.each([
-		['a partial answer', canWithoutListenBrainz, 200],
-		['an unknown artist', nobody, 404],
-		['an artist without genres', { ...can, wikidataById: [withoutGenre] }, 404],
-		['a service failure', everythingDown, 502]
-	])('does not keep %s', async (_, upstreams, status) => {
+		['an unknown artist', nobody, 404, 'Artist not found'],
+		['an artist without genres', { ...can, wikidataById: [withoutGenre] }, 404, 'No genres found'],
+		['a service failure', everythingDown, 502, 'Could not contact the genre service']
+	])('answers %s with an error nobody keeps', async (_, upstreams, status, message) => {
 		const response = await request('/api/genres?artist=can', getGenres, upstreams);
 
-		expect(response).toMatchObject({ status, cacheControl: 'no-store', cloudflare: null });
+		expect(response).toMatchObject({
+			status,
+			body: { data: null, error: { message } },
+			cacheControl: 'no-store',
+			cloudflare: null
+		});
 	});
 
 	test.each(['', '?artist=', '?artist=%20'])('refuses "%s" without a name', async (query) => {

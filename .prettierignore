@@ -3,6 +3,8 @@ node_modules
 /build
 /.svelte-kit
 /.wrangler
+/.stryker-tmp
+/reports
 /package
 .env
 .env.*

@@ -31,6 +31,8 @@ pnpm test:unit
 pnpm test:e2e
 ```
 
+After changing logic or its tests, run `pnpm test:mutation` too. It takes about a minute. [Stryker](https://stryker-mutator.io) breaks the code in hundreds of small ways and runs the unit tests against each one. A "Survived" change is one no test noticed: add a test, unless the change makes no difference to visitors. The command fails when the tests catch less than 95%. It covers the TypeScript files, not the Svelte components, which `pnpm test:e2e` checks.
+
 ## Production
 
 genr runs as a Cloudflare Worker, configured in `wrangler.jsonc`. To try the real Worker locally, run `pnpm preview`. To publish it, sign in with `pnpm wrangler login` or set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, then run:

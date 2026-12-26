@@ -8,4 +8,6 @@ test-results/
 .env
 .env.*
 .wrangler/
+.stryker-tmp/
+reports/
 .dev.vars*

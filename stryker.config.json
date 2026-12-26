@@ -1,0 +1,11 @@
+{
+	"$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+	"packageManager": "pnpm",
+	"testRunner": "vitest",
+	"plugins": ["@stryker-mutator/vitest-runner"],
+	"mutate": ["src/**/*.ts", "!src/**/*.d.ts"],
+	"reporters": ["clear-text", "progress"],
+	"clearTextReporter": { "logTests": false },
+	"thresholds": { "high": 95, "low": 95, "break": 95 },
+	"concurrency": 3
+}
