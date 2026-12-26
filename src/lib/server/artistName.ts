@@ -6,7 +6,6 @@
 function normalizeName(name: string) {
 	const simplified = name
 		.normalize('NFKD')
-		.replace(/\p{M}/gu, '')
 		.toLocaleLowerCase()
 		.trim()
 		.replace(/^the\s+/, '');

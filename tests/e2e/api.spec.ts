@@ -87,3 +87,9 @@ test.describe('/api/genre', () => {
 		});
 	});
 });
+
+test('nobody keeps the page of an unknown artist', async ({ request }) => {
+	const response = await request.get('/zzqqxxnotanartist');
+
+	expect(response.headers()['cache-control']).toBe('no-store');
+});
