@@ -17,7 +17,11 @@ export const load: LayoutServerLoad = async ({ fetch, params, setHeaders, url })
 
 			// Cloudflare keeps the page for a day. Browsers always check for a new
 			// one, because a deploy renames the scripts it loads.
-			setHeaders({ 'cache-control': 'public, max-age=0, s-maxage=86400' });
+			setHeaders({
+				'cache-control': artistWithGenres.isPartial
+					? 'no-store'
+					: 'public, max-age=0, s-maxage=86400'
+			});
 
 			return {
 				origin,

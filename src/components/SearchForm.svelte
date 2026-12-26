@@ -84,6 +84,8 @@
 			if (json.error) return;
 
 			const artist = json.data;
+			if (artist.isPartial) return;
+
 			const normalizedArtistName = artist.name.toLocaleLowerCase();
 
 			// cache the artist and its genres

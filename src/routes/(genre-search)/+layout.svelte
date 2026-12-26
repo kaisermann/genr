@@ -52,7 +52,7 @@
 			routerReady = true;
 		});
 
-		if (data.artistWithGenres) {
+		if (data.artistWithGenres && !data.artistWithGenres.isPartial) {
 			setCachedGenres({
 				...getCachedGenres(),
 				[data.artistWithGenres.name.toLocaleLowerCase()]: data.artistWithGenres

@@ -102,7 +102,8 @@ describe('getArtistGenres', () => {
 		['radiohed', 'Radiohead'],
 		['beatles', 'The Beatles'],
 		['kendrick', 'Kendrick Lamar'],
-		['ceu', 'Céu']
+		['ceu', 'Céu'],
+		['lee scratch perry', 'Lee “Scratch” Perry']
 	])('understands "%s" as %s', async (typed, name) => {
 		const { fetcher } = createFetcher({
 			deezer: { data: [{ id: 7, name }] },
@@ -151,6 +152,34 @@ describe('getArtistGenres', () => {
 
 		expect(queries[1]).toContain('"DAUGHTER"@en');
 		expect(queries[1]).toContain('"Daughter"@en');
+	});
+
+	test('keeps the familiar name when MusicBrainz uses another script', async () => {
+		const { fetcher } = createFetcher({
+			deezer: { data: [{ id: 9, name: 'Mulatu Astatke' }] },
+			wikidataById: [artistRow('jazz-id', 'ethio-jazz')],
+			listenBrainz: [{ artist_mbid: MBID, name: 'ሙላቱ አስታጥቄ' }]
+		});
+
+		await expect(getArtistGenres('mulatu astatke', fetcher)).resolves.toMatchObject({
+			name: 'Mulatu Astatke'
+		});
+	});
+
+	test('shows Wikidata genres, marked partial, when ListenBrainz is down', async () => {
+		const { fetcher } = createFetcher({
+			deezer: { data: [{ id: 10, name: 'Justice' }] },
+			wikidataById: [artistRow('house-id', 'house music')]
+		});
+		const withoutListenBrainz: typeof fetch = async (input, init) =>
+			String(input).includes('listenbrainz')
+				? new Response('', { status: 403 })
+				: fetcher(input, init);
+
+		await expect(getArtistGenres('justice', withoutListenBrainz)).resolves.toMatchObject({
+			isPartial: true,
+			genres: [{ name: 'house' }]
+		});
 	});
 
 	test('reports unknown artists and artists without genres differently', async () => {

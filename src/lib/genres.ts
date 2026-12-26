@@ -22,6 +22,8 @@ export type GenreInfo = {
 };
 
 export type ArtistWithGenres = {
+	/** True when ListenBrainz was unreachable, so its genres are missing. Do not cache it. */
+	isPartial: boolean;
 	name: string;
 	url: string;
 	genres: Array<Genre>;

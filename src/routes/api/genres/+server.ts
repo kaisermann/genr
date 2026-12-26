@@ -32,7 +32,9 @@ export const GET: RequestHandler = async ({ url }) => {
 	try {
 		const data = await getArtistGenres(artistName);
 		const body: ApiResponse<ArtistWithGenres> = { data, error: null };
-		return json(body, { headers: SUCCESS_CACHE_HEADERS });
+		return json(body, {
+			headers: data.isPartial ? { 'cache-control': 'no-store' } : SUCCESS_CACHE_HEADERS
+		});
 	} catch (err) {
 		const error = normalizeError(err);
 		const body: ApiResponse<ArtistWithGenres> = { data: null, error };

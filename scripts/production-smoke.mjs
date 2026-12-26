@@ -29,10 +29,7 @@ try {
 	await expect(page.getByRole('textbox', { name: 'Artist Name' })).toHaveValue('radiohead');
 	await expect(page.getByRole('link', { name: 'Radiohead' })).toBeVisible();
 
-	const appReady = page.locator('[data-app-ready="true"]');
-	if ((await appReady.count()) > 0) {
-		await expect(appReady).toBeVisible();
-	}
+	await expect(page.locator('[data-app-ready="true"]')).toBeVisible();
 
 	await page.getByRole('textbox', { name: 'Artist Name' }).fill('Daft Punk');
 	await expect(page).toHaveURL(/\/daft\+punk$/);

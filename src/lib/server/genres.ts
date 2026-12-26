@@ -10,11 +10,15 @@ import {
 	type GenreInfo
 } from '$lib/genres';
 import { isPlausibleName, isSameName } from '$lib/server/artistName';
+import { timeout } from '$lib/timeout';
 
 // Two passing failures are common enough to try again: a few Wikidata queries in
 // 100 stall for many seconds, and from Cloudflare's network about 1 ListenBrainz
 // request in 8 fails its TLS handshake (HTTP 525).
-const ATTEMPT_TIMEOUTS_MS = [1500, 2500, 4000];
+const ATTEMPT_TIMEOUTS_MS = [1500, 2000, 2500, 3000];
+
+// Server errors come in bursts, so wait a little longer before each new attempt.
+const RETRY_DELAY_MS = 300;
 const USER_AGENT = 'genr/1.0 (https://genr.kaisermann.me)';
 
 const DeezerSearchSchema = v.object({
@@ -106,7 +110,11 @@ async function requestJson<Schema extends v.GenericSchema>(
 			return v.parse(schema, await response.json());
 		} catch (error) {
 			const isLastAttempt = attempt === ATTEMPT_TIMEOUTS_MS.length - 1;
-			if (isWorthRetrying(error) && !isLastAttempt) continue;
+
+			if (isWorthRetrying(error) && !isLastAttempt) {
+				await timeout(RETRY_DELAY_MS * (attempt + 1));
+				continue;
+			}
 
 			console.error(`Request to ${attemptUrl.hostname} failed:`, error);
 			break;
@@ -254,7 +262,14 @@ export async function getArtistGenres(
 	if (rows.length === 0) throw createArtistNotFoundError();
 
 	const mbids = [...new Set(rows.map((row) => row.mbid.value))];
-	const listenBrainzArtist = await fetchListenBrainzArtist(mbids, deezerArtist.name, fetcher);
+	let isPartial = false;
+	// Its failures can outlast every retry. Wikidata's genres beat an error page.
+	const listenBrainzArtist = await fetchListenBrainzArtist(mbids, deezerArtist.name, fetcher).catch(
+		() => {
+			isPartial = true;
+			return undefined;
+		}
+	);
 	const tags = listenBrainzArtist?.tag?.artist ?? [];
 	const genres = new Map<string, Genre>();
 
@@ -270,12 +285,20 @@ export async function getArtistGenres(
 		genres.set(genreId.value, createGenre(genreId.value, genre.value.replace(/ music$/i, '')));
 	}
 
-	if (genres.size === 0) throw createGenresNotFoundError();
+	if (genres.size === 0) {
+		throw isPartial ? createUpstreamFailureError() : createGenresNotFoundError();
+	}
+
+	// MusicBrainz may use the original script ("ሙላቱ አስታጥቄ"), so its spelling counts
+	// only when it is the name people search for.
+	const hasFamiliarName =
+		listenBrainzArtist != null && isSameName(listenBrainzArtist.name, deezerArtist.name);
 
 	return {
-		name: listenBrainzArtist?.name ?? deezerArtist.name,
+		name: hasFamiliarName ? listenBrainzArtist.name : deezerArtist.name,
 		url: `https://musicbrainz.org/artist/${listenBrainzArtist?.artist_mbid ?? mbids[0]}`,
-		genres: [...genres.values()]
+		genres: [...genres.values()],
+		isPartial
 	};
 }
 

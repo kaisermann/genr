@@ -1,11 +1,17 @@
-/** Reduces a name to what matters when comparing: no accents, case or leading "the". */
-const normalizeName = (name: string) =>
-	name
+/**
+ * Reduces a name to what matters when comparing: no accents, case, punctuation
+ * or leading "the". Names made only of punctuation, such as "!!!", keep it.
+ */
+function normalizeName(name: string) {
+	const simplified = name
 		.normalize('NFKD')
 		.replace(/\p{M}/gu, '')
 		.toLocaleLowerCase()
 		.trim()
 		.replace(/^the\s+/, '');
+
+	return simplified.replace(/[^\p{L}\p{N}\s]/gu, '').trim() || simplified;
+}
 
 export const isSameName = (a: string, b: string) => normalizeName(a) === normalizeName(b);
 

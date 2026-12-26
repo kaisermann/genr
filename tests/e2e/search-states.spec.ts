@@ -36,6 +36,7 @@ test('shows a not-found error and recovers on the next successful search', async
 			contentType: 'application/json',
 			body: JSON.stringify({
 				data: {
+					isPartial: false,
 					name: 'Daft Punk',
 					url: 'https://musicbrainz.org/artist/056e4f3e-d505-4dad-8ec1-d04f521cbb56',
 					genres: [
