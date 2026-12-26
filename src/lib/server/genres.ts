@@ -225,7 +225,7 @@ async function searchWikidataArtist(
 			hint:Query hint:optimizer "None".
 			SERVICE wikibase:mwapi {
 				bd:serviceParam wikibase:endpoint "www.wikidata.org"; wikibase:api "Generator".
-				bd:serviceParam wikibase:limit 20.
+				bd:serviceParam wikibase:limit "20".
 				bd:serviceParam mwapi:generator "search"; mwapi:gsrlimit "20".
 				bd:serviceParam mwapi:gsrsearch "${words} haswbstatement:P434".
 				?artist wikibase:apiOutputItem mwapi:title.

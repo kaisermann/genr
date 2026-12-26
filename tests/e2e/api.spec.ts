@@ -29,6 +29,14 @@ test.describe('/api/genres', () => {
 		expect(body.data.genres.length).toBeGreaterThan(0);
 	});
 
+	test('finds an artist that is not on Deezer', async ({ request }) => {
+		const response = await request.get('/api/genres?artist=gybe');
+		const body = await response.json();
+
+		expect(response.status()).toBe(200);
+		expect(body.data.name).toBe('Godspeed You! Black Emperor');
+	});
+
 	test('returns 404 for an unknown artist', async ({ request }) => {
 		const response = await request.get('/api/genres?artist=zzzxxy-not-an-artist');
 		const body = await response.json();
