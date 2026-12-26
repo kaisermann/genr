@@ -73,6 +73,10 @@
 </svelte:head>
 
 <div class="container" data-app-ready={routerReady}>
+	{#if searchResult == null}
+		<label class="tap-area" for="artist-name" aria-hidden="true"></label>
+	{/if}
+
 	<SearchForm
 		bind:term={searchTerm}
 		bind:error={searchError}
@@ -94,6 +98,19 @@
 
 	.content {
 		padding: 2rem 1rem;
+	}
+
+	.tap-area {
+		display: none;
+	}
+
+	/* On touch screens, a tap anywhere starts a search, unless there are genres to tap. */
+	@media (hover: none) {
+		.tap-area {
+			display: block;
+			position: fixed;
+			inset: 0;
+		}
 	}
 
 	@media (max-width: 48rem) {

@@ -125,3 +125,48 @@ test('the search key hides the keyboard', async ({ page }) => {
 	await expect(search).not.toBeFocused();
 	await expect(page.getByRole('link', { name: 'art pop' })).toBeVisible();
 });
+
+for (const [position, viewport] of [
+	['upright', { width: 412, height: 839 }],
+	['sideways', { width: 863, height: 360 }]
+] as const) {
+	test(`a tap anywhere starts a search, with the phone ${position}`, async ({ page }) => {
+		await page.setViewportSize(viewport);
+		await page.route('**/api/genres?**', (route) =>
+			route.fulfill({
+				status: 404,
+				json: { data: null, error: { code: 6, message: 'Artist not found' } }
+			})
+		);
+		const search = page.getByRole('textbox', { name: 'Artist Name' });
+		const tapNearBottom = () => page.touchscreen.tap(viewport.width / 2, viewport.height - 20);
+
+		await page.goto('/');
+		await expect(page.locator('[data-app-ready="true"]')).toBeVisible();
+		await tapNearBottom();
+		await expect(search).toBeFocused();
+
+		await search.fill('Nobody');
+		await expect(page.getByText('Artist not found')).toBeVisible();
+		await search.press('Enter');
+		await expect(search).not.toBeFocused();
+		await tapNearBottom();
+		await expect(search).toBeFocused();
+	});
+}
+
+test('a tap beside a description only closes it', async ({ page }) => {
+	await page.route('**/api/genre?**', (route) =>
+		route.fulfill({ json: { data: { name: 'Rock', summary: 'Rock is loud.' }, error: null } })
+	);
+	await searchArtist(page);
+	await page.getByRole('textbox', { name: 'Artist Name' }).press('Enter');
+	await page.getByRole('link', { name: 'art pop' }).tap();
+	const details = page.getByRole('dialog', { name: 'art pop' });
+	await expect(details).toBeVisible();
+
+	await page.touchscreen.tap(300, 100);
+
+	await expect(details).toBeHidden();
+	await expect(page.getByRole('textbox', { name: 'Artist Name' })).not.toBeFocused();
+});

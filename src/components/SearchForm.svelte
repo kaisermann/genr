@@ -162,6 +162,7 @@
 	onsubmit={handleSubmit}
 >
 	<input
+		id="artist-name"
 		name="artistName"
 		type="text"
 		placeholder="Artist name..."
@@ -176,6 +177,12 @@
 </form>
 
 <style>
+	/* Above the layout's tap area, so a tap in the field still places the cursor. */
+	form {
+		position: relative;
+		z-index: 1;
+	}
+
 	input {
 		font-size: clamp(1rem, 10vw, 8rem);
 		line-height: 1.4;
